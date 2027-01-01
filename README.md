@@ -114,4 +114,4 @@ and how many changes and TODOs were open. That is `shelf.json` in the app's user
 
 ## Licence
 
-[MIT](LICENSE).
+[MIT](LICENSE). The Barlow typeface is under the [SIL Open Font License](src/renderer/fonts/OFL.txt).
