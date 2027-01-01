@@ -16,21 +16,18 @@ const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'; // git knows this
 const idOf = (root) => crypto.createHash('sha1').update(root).digest('hex').slice(0, 12);
 
 // `git status` and `git diff` run a filter driver's clean or process command on files whose stat data
-// changed. The driver is named in .gitattributes and its command in config, so a repo handed to you
-// with its own .git could run anything just by being opened. Drivers from your own config (system,
-// global, or -c on the command line, like git-lfs) are yours; any driver the repo's own config
-// defines or overrides is switched off.
+// changed. All drivers are switched off, your own too: git-lfs is set up in your config, but takes
+// commands (lfs.extension.*) from the repo's, and it writes to .git.
 const CONFIG_KEYS = '^(remote\\..*\\.url|user\\.email|author\\.email|filter\\..*\\.(clean|process))$';
-const TRUSTED_SCOPES = new Set(['system', 'global', 'command']);
 
 function filterGuard(entries) {
   const drivers = new Set();
-  for (const { scope, key } of entries) {
+  for (const { key } of entries) {
     const m = /^filter\.([\s\S]*)\.(clean|process)$/.exec(key);
-    if (m && !TRUSTED_SCOPES.has(scope)) drivers.add(m[1]);
+    if (m) drivers.add(m[1]);
   }
   // `-c` ends the key at the first `=`, so a driver with one in its name cannot be switched off.
-  if ([...drivers].some((d) => d.includes('='))) throw new Error('its config names a filter that cannot be switched off');
+  if ([...drivers].some((d) => d.includes('='))) throw new Error('the config names a filter that cannot be switched off');
   return [...drivers].flatMap((d) => ['-c', `filter.${d}.clean=`, '-c', `filter.${d}.process=`, '-c', `filter.${d}.required=false`]);
 }
 

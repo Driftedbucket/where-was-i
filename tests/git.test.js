@@ -23,7 +23,7 @@ test('runs git without a shell, read-only and without prompts', async () => {
   const [call] = fake.calls;
   assert.equal(call.file, 'git');
   assert.deepEqual(call.args.slice(-1), ['status']);
-  for (const setting of ['core.fsmonitor=false', 'log.showSignature=false', 'core.hooksPath=/dev/null']) {
+  for (const setting of ['core.fsmonitor=false', 'log.showSignature=false', `core.hooksPath=${process.execPath}`]) {
     assert.ok(call.args.includes(setting), setting);
   }
   assert.equal(call.options.timeout, 1234);

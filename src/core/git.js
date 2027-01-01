@@ -7,7 +7,9 @@ const childProcess = require('child_process');
 const SAFE_CONFIG = [
   'core.quotepath=off',
   'core.fsmonitor=false',          // a command that `git status` would run
-  'core.hooksPath=/dev/null',      // post-index-change could run when the index is refreshed
+  // post-index-change could run when the index is refreshed. This is a file, so no hook can be in it,
+  // and a full path, so nobody can take it for a folder in the project.
+  `core.hooksPath=${process.execPath}`,
   'core.pager=cat',
   'diff.autoRefreshIndex=false',  // `git diff` writes the index even with optional locks off
   'color.ui=false',
