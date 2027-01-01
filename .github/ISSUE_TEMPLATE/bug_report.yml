@@ -1,0 +1,59 @@
+name: Bug report
+description: where-was-i showed something wrong, missed something or would not open a project.
+labels: [bug]
+body:
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: Windows 11, macOS 15, Ubuntu 24.04
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: where-was-i version
+      description: From package.json, or the name of the installer you built.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: git
+    attributes:
+      label: git version
+      description: What `git --version` says.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: What went wrong
+      options:
+        - The summary says something that is not true
+        - Commits are wrong or missing
+        - Open changes are wrong or missing
+        - A TODO is wrong or missing
+        - A project would not open
+        - A file, folder, editor or terminal would not open
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: shown
+    attributes:
+      label: What the window showed
+      description: The text, and any message. A screenshot helps. Commits and TODOs can be private, so remove what should not be public.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What is really there
+      description: For example what `git status` or `git log` says, or the line with the TODO. Remove anything private.
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: A worktree, submodule or monorepo, a very large project, a network drive, steps to reproduce.
