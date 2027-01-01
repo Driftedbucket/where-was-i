@@ -1,0 +1,119 @@
+const path = require('path');
+
+const done = (message = '') => ({ ok: true, message });
+const failed = (message) => ({ ok: false, message });
+// A newer request took over, or there was nothing to do. Nothing worth telling.
+const NOTHING = failed('');
+const NOT_ON_SHELF = failed('That project is no longer on the shelf.');
+
+// What went wrong, as a sentence for the window. Our own errors are sentences already; those from
+// the system carry a code and get a beginning.
+function sentence(err, name) {
+  const line = String((err && err.message) || '').split('\n')[0].trim();
+  if (!line) return `${name} could not be read.`;
+  const full = err.code ? `${name} could not be read: ${line}` : line;
+  return /[.!?]$/.test(full) ? full : `${full}.`;
+}
+
+// Everything the window can ask for, without Electron.
+// locate and readBriefing are Core's, recents is the shelf, pickFolder() -> path | null.
+function createSession({
+  locate, readBriefing, recents, pickFolder, onUpdate = () => {},
+  now = Date.now, platform = process.platform, home,
+}) {
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  let current = null;
+  let loading = null;
+  let error = null;
+  let running = null; // { stop, bookId } of the read under way
+
+  const state = () => ({ shelf: recents.list(), current, loading, error, demo: false, platform, home });
+  const update = () => onUpdate(state());
+
+  function cancel() {
+    if (running) running.stop.abort();
+    running = null;
+    loading = null;
+  }
+
+  // Only the newest read counts: starting one stops the one before, and whatever that one still
+  // answers is dropped. The open briefing stays as it is until the new one is complete.
+  // work(signal) -> Briefing, finish(briefing) puts it on the shelf.
+  async function read({ name, bookId = null, work, finish }) {
+    cancel();
+    const mine = { stop: new AbortController(), bookId };
+    running = mine;
+    loading = { name };
+    error = null;
+    update();
+    try {
+      const briefing = await work(mine.stop.signal);
+      if (running !== mine) return NOTHING;
+      finish(briefing);
+      current = briefing;
+      return done();
+    } catch (err) {
+      if (running !== mine) return NOTHING;
+      error = sentence(err, name);
+      checkShelf(); // the book may be one whose folder is gone
+      return failed(error);
+    } finally {
+      if (running === mine) {
+        running = null;
+        loading = null;
+        update();
+      }
+    }
+  }
+
+  async function checkShelf() {
+    await recents.check();
+    update();
+  }
+
+  function open(folder, { name = p.basename(folder) || folder, bookId } = {}) {
+    return read({
+      name,
+      bookId,
+      work: async (signal) => readBriefing(await locate(folder, { home }), { now: now(), signal }),
+      finish: (briefing) => recents.add(briefing, now()),
+    });
+  }
+
+  function openPath(folder) {
+    if (typeof folder !== 'string' || !p.isAbsolute(folder)) return failed('Only a folder on this computer can be opened.');
+    return open(folder);
+  }
+
+  return {
+    state,
+    checkShelf,
+    openPath,
+    async chooseProject() {
+      const folder = await pickFolder();
+      return folder ? openPath(folder) : NOTHING;
+    },
+    openBook(id) {
+      const book = recents.find(id);
+      return book ? open(book.root, { name: book.name, bookId: id }) : NOT_ON_SHELF;
+    },
+    forgetBook(id) {
+      // Still being opened, it would be put straight back.
+      if (running && running.bookId === id) cancel();
+      const gone = recents.forget(id);
+      update();
+      return gone ? done() : NOT_ON_SHELF;
+    },
+    closeProject() {
+      cancel();
+      current = null;
+      error = null;
+      update();
+      checkShelf();
+      return done();
+    },
+    stop: cancel,
+  };
+}
+
+module.exports = { createSession, sentence };
