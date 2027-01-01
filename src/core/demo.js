@@ -8,11 +8,11 @@ const DAY = 24 * HOUR;
 
 const sha = (text) => crypto.createHash('sha1').update(text).digest('hex');
 
-// [subject, how long ago, files, added, removed, author when it is not you]
+// [subject, how long ago, files, added, removed, folder most of it is in, author when it is not you]
 function commits(name, now, list) {
-  return list.map(([subject, ago, files, added, removed, author]) => {
+  return list.map(([subject, ago, files, added, removed, area = null, author]) => {
     const hash = sha(`${name} ${subject} ${ago}`);
-    return { hash, short: hash.slice(0, 7), subject, author: author || 'You', mine: !author, date: now - ago, files, added, removed };
+    return { hash, short: hash.slice(0, 7), subject, author: author || 'You', mine: !author, date: now - ago, files, added, removed, area };
   });
 }
 
@@ -56,7 +56,7 @@ function project(name, now, over = {}) {
 function manyTiles() {
   const list = [
     ['M', 'src/render/contours.rs', 3 * DAY, 88, 41], ['M', 'src/render/palette.rs', 3 * DAY, 23, 9],
-    ['M', 'Cargo.lock', 3 * DAY, 210, 164], ['?', 'notes/alps-artifacts.md', 3 * DAY],
+    ['M', 'Cargo.lock', 3 * DAY, 210, 164], ['?', 'notes/alps-artifacts.md', 3 * DAY], ['?', 'vendor/fonts/', 3 * DAY],
   ];
   for (let z = 6; list.length < 260; z++) {
     for (let x = 0; x < 16; x++) list.push(['M', `tiles/terrain/${z}/${x}/${(x * 7 + z) % 19}.png`, 3 * DAY + list.length * 1000]);
@@ -82,16 +82,16 @@ function projects(now) {
         ['D', 'src/cart/legacy-discount.js', 2 * HOUR, 0, 118, true],
       ],
       log: [
-        ['feat(cart): apply a voucher to the basket total', 3 * HOUR, 4, 96, 21],
-        ['feat(cart): read vouchers from the API', 5 * HOUR, 3, 74, 6],
-        ['test(cart): cover rounding to the nearest cent', DAY + HOUR, 1, 42, 0],
-        ['fix(checkout): keep the address when payment fails', 2 * DAY, 2, 18, 9],
-        ['chore: update dependencies', 3 * DAY, 2, 340, 288, 'Priya Nair'],
-        ['feat(search): suggest products while typing', 4 * DAY, 6, 180, 32, 'Priya Nair'],
+        ['feat(cart): apply a voucher to the basket total', 3 * HOUR, 4, 96, 21, 'src/cart'],
+        ['feat(cart): read vouchers from the API', 5 * HOUR, 3, 74, 6, 'src/cart'],
+        ['test(cart): cover rounding to the nearest cent', DAY + HOUR, 1, 42, 0, 'tests'],
+        ['fix(checkout): keep the address when payment fails', 2 * DAY, 2, 18, 9, 'src/checkout'],
+        ['chore: update dependencies', 3 * DAY, 2, 340, 288, null, 'Priya Nair'],
+        ['feat(search): suggest products while typing', 4 * DAY, 6, 180, 32, null, 'Priya Nair'],
         ['perf(images): load product photos lazily', 6 * DAY, 3, 25, 14],
         ['docs: explain how to run the checkout locally', 8 * DAY, 1, 31, 3],
-        ['refactor(cart): move totals out of the component', 9 * DAY, 5, 120, 133],
-        ['ci: run the tests on every pull request', 12 * DAY, 1, 24, 0, 'Tom Okafor'],
+        ['refactor(cart): move totals out of the component', 9 * DAY, 5, 120, 133, 'src/cart'],
+        ['ci: run the tests on every pull request', 12 * DAY, 1, 24, 0, null, 'Tom Okafor'],
       ],
       left: [
         ['TODO', 'apply the voucher before tax, not after', 'src/cart/totals.js', 88],
@@ -116,10 +116,10 @@ function projects(now) {
         ['M', 'src/main/java/ledger/Entry.java', 21 * HOUR, 12, 5, true], ['M', 'README.md', 22 * HOUR, 3, 1, true],
       ],
       log: [
-        ['feat(rates): fetch daily rates from the central bank', 22 * HOUR, 5, 210, 14],
-        ['refactor: split Entry from Account', 3 * DAY, 7, 164, 151],
-        ['fix: round half to even everywhere', 4 * DAY, 3, 22, 19],
-        ['Bump junit from 5.12 to 5.13', 6 * DAY, 1, 1, 1, 'dependabot[bot]'],
+        ['feat(rates): fetch daily rates from the central bank', 22 * HOUR, 5, 210, 14, 'src/main/java/ledger'],
+        ['refactor: split Entry from Account', 3 * DAY, 7, 164, 151, 'src/main/java/ledger'],
+        ['fix: round half to even everywhere', 4 * DAY, 3, 22, 19, 'src/main/java/ledger'],
+        ['Bump junit from 5.12 to 5.13', 6 * DAY, 1, 1, 1, null, 'dependabot[bot]'],
       ],
       left: [
         ['TODO', 'what to do on days the bank publishes nothing?', 'src/main/java/ledger/rates/RateTable.java', 103],
@@ -131,7 +131,7 @@ function projects(now) {
     project('atlas-tiles', now, {
       branch: 'redraw-terrain', upstream: null, open: manyTiles(), openTotal: 260, left: manyTodos(), leftTotal: 2000, capped: true,
       log: [
-        ['Redraw terrain with softer contours', 3 * DAY + HOUR, 4, 302, 77],
+        ['Redraw terrain with softer contours', 3 * DAY + HOUR, 4, 302, 77, 'src/render'],
         ['Cache tiles on disk between runs', 9 * DAY, 3, 140, 12],
         ['Use one queue per zoom level', 10 * DAY, 2, 66, 48],
       ],
@@ -140,8 +140,8 @@ function projects(now) {
     project('tidy-notes', now, {
       log: [
         ['chore: release 1.4.0', 6 * DAY, 2, 14, 2],
-        ['feat(editor): paste images straight into a note', 6 * DAY + 3 * HOUR, 5, 133, 20],
-        ['fix(sync): keep both versions when two edits clash', 8 * DAY, 4, 87, 31],
+        ['feat(editor): paste images straight into a note', 6 * DAY + 3 * HOUR, 5, 133, 20, 'src/editor'],
+        ['fix(sync): keep both versions when two edits clash', 8 * DAY, 4, 87, 31, 'src/sync'],
         ['docs: add a page about keyboard shortcuts', 11 * DAY, 1, 58, 0],
       ],
     }),
@@ -159,9 +159,9 @@ function projects(now) {
         ['A', 'packages/board/src/IndexCard.tsx', 16 * DAY, 97, 0, true],
       ],
       log: [
-        ['feat(board): lay out the weekly planning board as index cards that can be dragged between days, people and projects without losing their order', 16 * DAY, 11, 640, 205],
+        ['feat(board): lay out the weekly planning board as index cards that can be dragged between days, people and projects without losing their order', 16 * DAY, 11, 640, 205, 'packages/board'],
         ['wip', 17 * DAY, 2, 31, 8],
-        ['Merge pull request #212 from team/board-columns', 19 * DAY, 0, 0, 0, 'Maximiliane Oberhuber-Castellanos'],
+        ['Merge pull request #212 from team/board-columns', 19 * DAY, 0, 0, 0, null, 'Maximiliane Oberhuber-Castellanos'],
       ],
       left: [
         ['TODO', 'the queue keeps growing while the connection is down, which is fine for a minute and not fine for a flight across the Atlantic, so cap it and tell the person what was dropped', 'packages/collaborative-documents/src/synchronisation/OperationalTransformationQueue.ts', 1204],
@@ -172,9 +172,9 @@ function projects(now) {
     project('field-guide', now, {
       behind: 6, stashes: 2, warnings: ['TODOs could not be read: git took too long to list the files.'],
       log: [
-        ['Add 40 warblers', 2 * DAY, 41, 1900, 4, 'Ana Ruiz'],
-        ['Fix the range map of the crested tit', 4 * DAY, 2, 12, 12, 'Ana Ruiz'],
-        ['feat(audio): play a song on the species page', 41 * DAY, 6, 154, 11],
+        ['Add 40 warblers', 2 * DAY, 41, 1900, 4, 'species', 'Ana Ruiz'],
+        ['Fix the range map of the crested tit', 4 * DAY, 2, 12, 12, 'species', 'Ana Ruiz'],
+        ['feat(audio): play a song on the species page', 41 * DAY, 6, 154, 11, 'app/audio'],
         ['style: one heading size for every species', 43 * DAY, 2, 20, 26],
       ],
     }),
@@ -190,6 +190,7 @@ function projects(now) {
         ['TODO', 'Pluto', 'src/planets.py', 212],
         ['XXX', 'magic number, from the almanac', 'src/planets.py', 90],
         ['TODO', 'leap seconds', 'src/time.py', 33],
+        ['FIXME', '', 'src/time.py', 58],
       ],
     }),
   ];
