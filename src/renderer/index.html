@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>where-was-i</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand">
+      <img class="logo" src="../../assets/logo.svg" alt="" width="44" height="44">
+      <div class="brand-text">
+        <h1>where-was-i <span id="demo" class="demo" hidden>Demo</span></h1>
+        <p id="shelf-line">Pick up where you left off</p>
+      </div>
+    </div>
+    <div class="tools">
+      <div class="search" id="search-box">
+        <input id="search" type="search" placeholder="Project, file, TODO or commit" aria-label="Find a project, file, TODO or commit" autocomplete="off" spellcheck="false">
+        <kbd aria-hidden="true">/</kbd>
+      </div>
+      <button id="choose" class="btn primary" type="button">Open a project</button>
+    </div>
+  </header>
+
+  <div class="room">
+    <aside class="nook" aria-label="Shelf">
+      <div class="case">
+        <ul id="books" class="books"></ul>
+      </div>
+      <!-- For the mouse. The arrow keys reach every book by themselves. -->
+      <button id="below" class="below" type="button" tabindex="-1" aria-hidden="true" hidden></button>
+
+      <!-- The reading corner. Decoration: what it says is said on the page too. -->
+      <div class="corner" aria-hidden="true">
+        <svg id="ghost" class="scene" data-mood="asleep" viewBox="0 0 400 176" preserveAspectRatio="xMidYMax meet">
+          <defs>
+            <radialGradient id="halo"><stop offset="0" stop-color="#ffd48a" stop-opacity=".62"/><stop offset=".45" stop-color="#ffb45e" stop-opacity=".2"/><stop offset="1" stop-color="#ff9a4a" stop-opacity="0"/></radialGradient>
+            <linearGradient id="cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffdf9e" stop-opacity=".5"/><stop offset="1" stop-color="#ffc06a" stop-opacity=".06"/></linearGradient>
+          </defs>
+          <g class="lit">
+            <circle cx="306" cy="66" r="150" fill="url(#halo)"/>
+            <path d="M276 72h60l52 104H206z" fill="url(#cone)"/>
+          </g>
+
+          <!-- Books lying down, and a mug on top -->
+          <g stroke="#1a1220" stroke-width="2.4" stroke-linejoin="round">
+            <rect x="34" y="155" width="96" height="20" rx="3" fill="#3f5793"/>
+            <rect x="42" y="137" width="82" height="18" rx="3" fill="#80601a"/>
+            <path d="M46 159v12M118 159v12M52 141v10M114 141v10" stroke="#f6d9a0" stroke-width="2"/>
+            <path d="M93 117h7a6.500 6.500 0 0 1 0 13h-7" fill="none" stroke-width="7"/>
+            <path d="M93 117h7a6.500 6.500 0 0 1 0 13h-7" fill="none" stroke="#e9dccb" stroke-width="2.6"/>
+            <path d="M64 109h30v22a6 6 0 0 1-6 6H70a6 6 0 0 1-6-6z" fill="#e9dccb"/>
+            <ellipse cx="79" cy="109.500" rx="15" ry="3.600" fill="#5b3423"/>
+          </g>
+
+          <!-- The lamp -->
+          <g stroke="#1a1220" stroke-width="2.4" stroke-linejoin="round">
+            <ellipse cx="306" cy="171" rx="27" ry="6" fill="#a3703a"/>
+            <path d="M303 76h6v92h-6z" fill="#c38c4c"/>
+            <path class="shade" d="M286 26h40l17 48h-74z" fill="#f0b45c"/>
+            <path class="rim" d="M271.500 67h69l2.500 7h-74z" fill="#c9772f"/>
+          </g>
+
+          <!-- The same ghost as in the rest of the family -->
+          <g class="ghost" transform="translate(206 124)">
+            <g class="sway">
+              <path d="M-38 48V-16a38 38 0 0 1 76 0v64q-6.300 8-12.700 0t-12.600 0-12.700 0-12.700 0-12.700 0-12.600 0z" fill="#f3efff" stroke="#1a1220" stroke-width="3.400" stroke-linejoin="round"/>
+              <g class="eyes open">
+                <ellipse cx="-14" cy="-17" rx="7.200" ry="9.600" fill="#1a1220"/><ellipse cx="14" cy="-17" rx="7.200" ry="9.600" fill="#1a1220"/>
+                <g id="gaze"><circle cx="-12" cy="-20" r="2.900" fill="#fff"/><circle cx="16" cy="-20" r="2.900" fill="#fff"/></g>
+              </g>
+              <path class="eyes shut" d="M-21 -15q7 6.500 14 0M7 -15q7 6.500 14 0" fill="none" stroke="#1a1220" stroke-width="3" stroke-linecap="round"/>
+              <path class="eyes glad" d="M-21 -13q7 -9 14 0M7 -13q7 -9 14 0" fill="none" stroke="#1a1220" stroke-width="3.200" stroke-linecap="round"/>
+              <ellipse cx="-25" cy="-3" rx="6" ry="3.600" fill="#ff9ec7"/><ellipse cx="25" cy="-3" rx="6" ry="3.600" fill="#ff9ec7"/>
+
+              <!-- Awake: the open book, in the cloth of the project that is open -->
+              <g class="reading" stroke="#1a1220" stroke-width="3" stroke-linejoin="round">
+                <path d="M0 11C-12 2-30 1-43 6v5L0 20l43-9V6C30 1 12 2 0 11z" fill="#f6d9a0"/>
+                <path id="held" d="M0 16L-46 8v31L0 47l46-8V8z" fill="#7b3f63"/>
+                <path d="M0 16v31" fill="none"/>
+                <path class="leaf" d="M0 11C8 -6 24 -10 36 -8 30 -2 16 0 0 14z" fill="#fff0cd" stroke-width="2"/>
+                <ellipse cx="-43" cy="25" rx="8" ry="6.500" fill="#f3efff"/><ellipse cx="43" cy="25" rx="8" ry="6.500" fill="#f3efff"/>
+              </g>
+
+              <!-- Asleep: a nightcap, and the book put down -->
+              <g class="sleeping" stroke="#1a1220" stroke-width="3" stroke-linejoin="round">
+                <path d="M-35 -33C-31 -62 -2 -78 28 -66 50 -57 60 -38 56 -14 47 -33 41 -40 34 -38z" fill="#554a93"/>
+                <path d="M-17 -60Q2 -50 9 -38M9 -69Q24 -57 30 -41M36 -61Q45 -50 47 -35" fill="none" stroke="#a99fe0" stroke-width="5"/>
+                <path d="M-35 -33C-31 -62 -2 -78 28 -66 50 -57 60 -38 56 -14 47 -33 41 -40 34 -38z" fill="none"/>
+                <path d="M-38 -34q38 -15 76 -1v9q-38 -14 -76 1z" fill="#a99fe0"/>
+                <circle cx="56" cy="-11" r="6.500" fill="#f6d9a0"/>
+              </g>
+            </g>
+          </g>
+          <g class="snore" fill="#f6d9a0" font-family="Barlow Condensed" font-weight="600"><text x="157" y="66" font-size="17">z</text><text x="141" y="50" font-size="23">z</text><text x="119" y="31" font-size="30">z</text></g>
+        </svg>
+      </div>
+
+      <ul class="legend" aria-label="What the books show">
+        <li><i class="key-ribbon" aria-hidden="true"></i>Open changes</li>
+        <li><i class="key-thick" aria-hidden="true"></i>More TODOs</li>
+      </ul>
+      <div id="tip" class="tip" aria-hidden="true" hidden><strong></strong><span class="tip-path"></span><span class="tip-facts"></span><span class="tip-when"></span></div>
+    </aside>
+
+    <main id="main">
+      <p id="notice" class="notice" role="alert" hidden></p>
+
+      <section id="home" class="home" hidden>
+        <h2 id="home-title" tabindex="-1"></h2>
+        <p id="home-text"></p>
+        <button id="home-choose" class="btn primary large" type="button" hidden>Open a project</button>
+        <p id="home-drop" class="hint" hidden>Or drop a folder anywhere on this window.</p>
+        <ul id="recent" class="recent" aria-label="Projects, last opened first"></ul>
+        <p id="home-none" class="none" hidden></p>
+      </section>
+
+      <section id="absent" class="home absent" hidden>
+        <h2 id="absent-title" tabindex="-1"></h2>
+        <p id="absent-text"></p>
+        <div class="row-actions">
+          <button id="absent-choose" class="btn primary" type="button">Find the folder</button>
+          <button id="absent-forget" class="btn" type="button">Take it off the shelf</button>
+          <button id="absent-back" class="btn quiet" type="button">Back</button>
+        </div>
+      </section>
+
+      <article id="page" class="page" aria-labelledby="name" hidden>
+        <header class="page-head">
+          <div class="title">
+            <h2 id="name" tabindex="-1"></h2>
+            <p class="where"><span id="branch" class="branch"></span><span id="facts" class="facts"></span></p>
+          </div>
+          <div class="row-actions">
+            <button id="open-editor" class="btn" type="button">Open in editor</button>
+            <button id="open-folder" class="btn" type="button">Folder</button>
+            <button id="open-terminal" class="btn" type="button">Terminal</button>
+          </div>
+        </header>
+
+        <div class="lead">
+          <p id="summary"></p>
+          <p class="lead-foot">
+            <button id="copy" class="btn small" type="button">Copy summary</button>
+            <span id="read-at" class="read-at"></span>
+            <button id="refresh" class="link" type="button">Read again</button>
+          </p>
+        </div>
+        <ul id="warnings" class="warnings" aria-label="Parts that could not be read"></ul>
+
+        <nav id="contents" class="contents" aria-label="On this page"></nav>
+
+        <p id="done" class="done" hidden><strong>All done here.</strong> Everything is committed and there are no TODOs left.</p>
+        <div id="sections" class="sections"></div>
+
+        <footer class="page-foot">
+          <span id="root" class="root"></span>
+          <span id="remote"></span>
+          <span class="foot-acts">
+            <button id="close" class="link" type="button">Close the book</button>
+            <button id="forget" class="link" type="button">Take it off the shelf</button>
+          </span>
+        </footer>
+      </article>
+
+      <p id="opening" class="opening" role="status"></p>
+    </main>
+  </div>
+
+  <div id="drop" class="drop" aria-hidden="true" hidden><p>Drop a folder to open it</p></div>
+  <div id="toasts" class="toasts" role="status"></div>
+  <p id="say" class="sr-only" role="status"></p>
+
+  <script src="view-helpers.js"></script>
+  <script src="dom.js"></script>
+  <script src="toasts.js"></script>
+  <script src="shelf.js"></script>
+  <script src="ghost.js"></script>
+  <script src="sections.js"></script>
+  <script src="page.js"></script>
+  <script src="home.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
