@@ -164,3 +164,69 @@ test('a forgotten book stays off the shelf, even one still being opened', async 
   assert.deepEqual(session.state().shelf, []);
   assert.equal(session.forgetBook('id-a').ok, false);
 });
+
+test('a refresh keeps the old briefing shown while reading', async () => {
+  const { session, reads, recents } = await opened();
+  const reading = session.refresh();
+  assert.deepEqual([session.state().current.summary, session.state().loading], ['You were in a.', { name: 'a' }]);
+  reads[1].resolve(briefing(ROOTS.a, { summary: 'You did more.' }));
+  assert.equal((await reading).ok, true);
+  assert.equal(session.state().current.summary, 'You did more.');
+  assert.equal(recents.list()[0].updated, true);
+});
+
+test('a refresh that fails keeps the old briefing and says why', async () => {
+  const { session, reads } = await opened();
+  const reading = session.refresh();
+  reads[1].reject(new Error('That folder is not there any more.'));
+  assert.equal((await reading).ok, false);
+  assert.deepEqual([session.state().current.name, session.state().error], ['a', 'That folder is not there any more.']);
+});
+
+test('a refresh needs an open project', async () => {
+  assert.deepEqual(await setup().session.refresh(), { ok: false, message: 'No project is open.' });
+});
+
+test('waking reads again quietly, but not when that just happened', async () => {
+  let clock = 1000;
+  const { session, reads, states } = await opened({ now: () => clock });
+  await session.wake();
+  assert.equal(reads.length, 1, 'just read');
+  clock += 6000;
+  const before = states.length;
+  const waking = session.wake();
+  session.wake();
+  assert.equal(reads.length, 2, 'one read at a time');
+  assert.equal(states.length, before, 'no loading shown');
+  reads[1].resolve(briefing(ROOTS.a, { summary: 'You did more.' }));
+  await waking;
+  assert.equal(session.state().current.summary, 'You did more.');
+});
+
+test('a quiet read clears only an error of its own', async () => {
+  let clock = 1000;
+  const { session, reads } = await opened({
+    now: () => clock,
+    locate: async (folder) => {
+      if (folder === ROOTS.b) throw new Error('b is not a git project yet.');
+      return folder;
+    },
+  });
+  const wake = async (finish) => {
+    clock += 6000;
+    const waking = session.wake();
+    finish(reads.at(-1));
+    await waking;
+    return session.state().error;
+  };
+  await session.openPath(ROOTS.b);
+  assert.equal(await wake((r) => r.resolve(briefing(ROOTS.a))), 'b is not a git project yet.');
+  assert.equal(await wake((r) => r.reject(new Error('git is missing.'))), 'git is missing.');
+  assert.equal(await wake((r) => r.resolve(briefing(ROOTS.a))), null);
+});
+
+test('waking on the shelf looks which projects are still there', async () => {
+  const { session, recents } = setup();
+  await session.wake();
+  assert.equal(recents.checks, 1);
+});

@@ -4,6 +4,8 @@ const done = (message = '') => ({ ok: true, message });
 const failed = (message) => ({ ok: false, message });
 // A newer request took over, or there was nothing to do. Nothing worth telling.
 const NOTHING = failed('');
+const NOTHING_OPEN = failed('No project is open.');
+const WAKE_MS = 5000; // coming back to the window reads again, unless that just happened
 const NOT_ON_SHELF = failed('That project is no longer on the shelf.');
 
 // What went wrong, as a sentence for the window. Our own errors are sentences already; those from
@@ -25,6 +27,8 @@ function createSession({
   let current = null;
   let loading = null;
   let error = null;
+  let errorAbout = null; // id of the open project when the error came from reading it again
+  let lastRead = -Infinity;
   let running = null; // { stop, bookId } of the read under way
 
   const state = () => ({ shelf: recents.list(), current, loading, error, demo: false, platform, home });
@@ -38,29 +42,35 @@ function createSession({
 
   // Only the newest read counts: starting one stops the one before, and whatever that one still
   // answers is dropped. The open briefing stays as it is until the new one is complete.
-  // work(signal) -> Briefing, finish(briefing) puts it on the shelf.
-  async function read({ name, bookId = null, work, finish }) {
+  // work(signal) -> Briefing, finish(briefing) puts it on the shelf. quiet: nobody asked for it, so
+  // the window shows no loading, and an error about something else stays.
+  async function read({ name, bookId = null, again = null, quiet = false, work, finish }) {
     cancel();
     const mine = { stop: new AbortController(), bookId };
     running = mine;
-    loading = { name };
-    error = null;
-    update();
+    if (!quiet) {
+      loading = { name };
+      error = null;
+      update();
+    }
     try {
       const briefing = await work(mine.stop.signal);
       if (running !== mine) return NOTHING;
       finish(briefing);
       current = briefing;
+      if (errorAbout === again) error = null;
       return done();
     } catch (err) {
       if (running !== mine) return NOTHING;
       error = sentence(err, name);
+      errorAbout = again;
       checkShelf(); // the book may be one whose folder is gone
       return failed(error);
     } finally {
       if (running === mine) {
         running = null;
         loading = null;
+        lastRead = now();
         update();
       }
     }
@@ -77,6 +87,18 @@ function createSession({
       bookId,
       work: async (signal) => readBriefing(await locate(folder, { home }), { now: now(), signal }),
       finish: (briefing) => recents.add(briefing, now()),
+    });
+  }
+
+  // The project is known, so it is read where it is. It keeps its place on the shelf.
+  function readAgain(quiet) {
+    const { root, name, id } = current;
+    return read({
+      name,
+      again: id,
+      quiet,
+      work: (signal) => readBriefing(root, { now: now(), signal }),
+      finish: (briefing) => recents.update(briefing),
     });
   }
 
@@ -103,6 +125,13 @@ function createSession({
       const gone = recents.forget(id);
       update();
       return gone ? done() : NOT_ON_SHELF;
+    },
+    refresh: () => (current ? readAgain(false) : NOTHING_OPEN),
+    // The window got the focus: whatever was done elsewhere should show.
+    async wake() {
+      if (running || now() - lastRead < WAKE_MS) return;
+      lastRead = now();
+      await (current ? readAgain(true) : checkShelf());
     },
     closeProject() {
       cancel();
