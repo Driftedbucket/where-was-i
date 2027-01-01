@@ -16,10 +16,10 @@ function commits(name, now, list) {
   });
 }
 
-// [status, path, how long ago, added, removed, staged]
+// [status, path, how long ago, added, removed, staged, partly]
 function changes(now, list, total = list.length) {
-  const files = list.slice(0, 200).map(([status, path, ago, added = null, removed = null, staged = false], i) => ({
-    id: `c${i + 1}`, path, status, staged, added, removed, modified: status === 'D' ? null : now - ago,
+  const files = list.slice(0, 200).map(([status, path, ago, added = null, removed = null, staged = false, partly = false]) => ({
+    id: `c${sha(path).slice(0, 8)}`, path, status, staged, partly, added, removed, modified: status === 'D' ? null : now - ago,
   }));
   const count = (test) => files.filter(test).length;
   const untracked = count((f) => f.status === '?');
@@ -33,7 +33,7 @@ function todos(open, list, { total = list.length, capped = false } = {}) {
   const changed = new Set(open.files.map((f) => f.path));
   const items = list.map(([tag, text, file, line]) => ({ tag, text, file, line, changed: changed.has(file) }))
     .sort((a, b) => Number(b.changed) - Number(a.changed))
-    .slice(0, 200).map((item, i) => ({ id: `t${i + 1}`, ...item }));
+    .slice(0, 200).map((item) => ({ id: `t${sha(`${item.file} ${item.line} ${item.text}`).slice(0, 8)}`, ...item }));
   return { total, capped, items };
 }
 
@@ -45,7 +45,8 @@ function project(name, now, over = {}) {
   const touched = [...history.filter((x) => x.mine).map((x) => x.date), ...c.files.map((f) => f.modified)].filter(Boolean);
   return {
     id: sha(root).slice(0, 12), root, name, remote: `github.com/you/${name}`,
-    branch: 'main', detached: false, upstream: 'origin/main', ahead: 0, behind: 0, stashes: 0, operation: null,
+    branch: 'main', detached: false, upstream: 'origin/main', upstreamState: rest.upstream === null ? null : 'remote',
+    ahead: rest.upstream === null ? null : 0, behind: rest.upstream === null ? null : 0, identity: true, stashes: 0, operation: null,
     commits: history, changes: c, todos: todos(c, left, { total: leftTotal, capped }),
     lastTouched: touched.length ? Math.max(...touched) : null,
     summary: '', warnings: [], readAt: now, ...rest,
@@ -77,7 +78,7 @@ function projects(now) {
     project('shop', now, {
       branch: 'feat/vouchers', upstream: 'origin/feat/vouchers', ahead: 2, stashes: 1,
       open: [
-        ['M', 'src/cart/totals.js', 50 * MINUTE, 34, 12, true], ['M', 'src/cart/voucher.js', 55 * MINUTE, 61, 4],
+        ['M', 'src/cart/totals.js', 50 * MINUTE, 34, 12, true, true], ['M', 'src/cart/voucher.js', 55 * MINUTE, 61, 4],
         ['?', 'tests/voucher-expiry.test.js', 70 * MINUTE], ['M', 'src/checkout/summary.jsx', 2 * HOUR, 9, 2],
         ['D', 'src/cart/legacy-discount.js', 2 * HOUR, 0, 118, true],
       ],
@@ -112,7 +113,7 @@ function projects(now) {
     project('ledger', now, {
       folder: '~/source/repos', branch: 'feat/exchange-rates', upstream: 'origin/feat/exchange-rates', ahead: 1, behind: 3, operation: 'merge',
       open: [
-        ['U', 'src/main/java/ledger/rates/RateTable.java', 20 * HOUR, 48, 17], ['U', 'pom.xml', 20 * HOUR, 6, 2],
+        ['U', 'src/main/java/ledger/rates/RateTable.java', 20 * HOUR], ['U', 'pom.xml', 20 * HOUR],
         ['M', 'src/main/java/ledger/Entry.java', 21 * HOUR, 12, 5, true], ['M', 'README.md', 22 * HOUR, 3, 1, true],
       ],
       log: [

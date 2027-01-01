@@ -7,7 +7,7 @@ const world = createDemoWorld({ now: NOW });
 const readAll = () => Promise.all(world.shelf().filter((b) => !b.missing).map((b) => world.read(b.id)));
 
 const BOOK = ['id', 'root', 'name', 'lastOpened', 'lastTouched', 'branch', 'openChanges', 'todos', 'missing'];
-const BRIEFING = ['id', 'root', 'name', 'remote', 'branch', 'detached', 'upstream', 'ahead', 'behind', 'stashes', 'operation',
+const BRIEFING = ['id', 'root', 'name', 'remote', 'branch', 'detached', 'upstream', 'upstreamState', 'ahead', 'behind', 'identity', 'stashes', 'operation',
   'commits', 'changes', 'todos', 'lastTouched', 'summary', 'warnings', 'readAt'];
 const sorted = (list) => [...list].sort();
 
@@ -36,6 +36,10 @@ test('demo briefings follow the contract and agree with the shelf', async () => 
     assert.equal(book.todos, b.todos.total);
     assert.equal(book.lastTouched, b.lastTouched);
 
+    assert.equal(b.upstreamState === null, b.upstream === null);
+    assert.equal(b.ahead === null, b.upstream === null);
+    for (const list of [b.changes.files, b.todos.items]) assert.equal(new Set(list.map((x) => x.id)).size, list.length, b.name);
+
     const { changes: c, todos: t } = b;
     assert.ok(c.files.length <= 200 && t.items.length <= 200 && b.commits.length <= 20);
     assert.ok(c.total >= c.files.length && t.total >= t.items.length);
@@ -43,7 +47,9 @@ test('demo briefings follow the contract and agree with the shelf', async () => 
     for (const f of c.files) {
       assert.match(f.status, /^[MADRU?]$/);
       assert.equal(f.modified === null, f.status === 'D');
-      if (f.status === '?') assert.equal(f.added, null);
+      assert.match(f.id, /^c[0-9a-f]{8}$/);
+      if ('?U'.includes(f.status)) assert.deepEqual([f.added, f.removed], [null, null]);
+      assert.ok(f.staged || !f.partly);
     }
     assert.deepEqual(c.files.map((f) => f.modified || 0).filter(Boolean), c.files.map((f) => f.modified || 0).filter(Boolean).sort((x, y) => y - x), b.name);
     assert.deepEqual(b.commits.map((x) => x.date), b.commits.map((x) => x.date).sort((x, y) => y - x), b.name);
