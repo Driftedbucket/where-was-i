@@ -46,6 +46,13 @@ test('errors lose the words Electron adds', () => {
 test('a path comes apart before its file name', () => {
   assert.deepEqual(view.splitPath('src/cart/total.js'), { dir: 'src/cart', name: '/total.js' });
   assert.deepEqual(view.splitPath('README.md'), { dir: '', name: 'README.md' });
+  assert.deepEqual(view.splitPath('vendor/fonts/'), { dir: 'vendor', name: '/fonts/' });
+  assert.deepEqual(view.splitPath('vendor/'), { dir: '', name: 'vendor/' });
+});
+
+test('a bare tag still says something', () => {
+  assert.equal(view.todoText({ text: 'buy milk' }), 'buy milk');
+  assert.equal(view.todoText({ text: '' }), 'No words, just the tag');
 });
 
 // The shelf
@@ -159,6 +166,9 @@ test('an empty list says why it is empty', () => {
   assert.equal(view.emptyText('todos', { total: 3, shown: 0, query: 'tax' }), 'Nothing here matches \u201ctax\u201d.');
   assert.equal(view.emptyText('todos', { total: 0, shown: 0, query: 'tax' }), 'No TODOs left in the code.');
   assert.equal(view.emptyText('commits', { total: 0, shown: 0 }), 'No commits yet.');
+  assert.equal(view.emptyText('todos', { total: 0, shown: 0, unread: true }), 'These could not be read.');
+  const b = briefing({ warnings: ['TODOs could not be read: too slow'] });
+  assert.ok(view.unread(b, 'TODOs') && !view.unread(b, 'Open changes'));
 });
 
 test('a project is all done only when nothing at all is left', () => {

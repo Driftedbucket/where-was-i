@@ -41,9 +41,12 @@
     return text.replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, '') || 'Something went wrong.';
   }
 
+  // A TODO can be the bare tag.
+  const todoText = ({ text }) => text || 'No words, just the tag';
+
   // Folder and file name apart, so the name stays whole when the folder has to be cut.
   function splitPath(path) {
-    const at = path.lastIndexOf('/');
+    const at = path.lastIndexOf('/', path.length - 2); // a folder ends in a slash of its own
     return at < 0 ? { dir: '', name: path } : { dir: path.slice(0, at), name: path.slice(at) };
   }
 
@@ -56,22 +59,22 @@
   }
 
   // Book cloth: dark enough for the cream lettering, and none of them the red of the ribbons.
-  const CLOTHS = ['#2f6353', '#1f6273', '#3f5793', '#70427c', '#7a4d38', '#62652b', '#93502a', '#8c3f6b', '#554a93', '#80601a'];
+  const CLOTHS = ['#2f6353', '#1f6273', '#3f5793', '#70427c', '#56606f', '#62652b', '#93502a', '#8c3f6b', '#554a93', '#80601a', '#3d6b39'];
 
   // How a project's book looks: its cloth, the gilt on its spine and how tall it stands.
   function cover(id) {
     const h = hash(id);
-    return { cloth: CLOTHS[h % CLOTHS.length], gilt: (h >>> 8) % 4, tall: 0.84 + ((h >>> 12) % 9) * 0.02 };
+    return { cloth: CLOTHS[(h >>> 11) % CLOTHS.length], gilt: (h >>> 8) % 4, tall: 0.84 + ((h >>> 3) % 9) * 0.02 };
   }
 
   // Counts run from none to thousands, so both measures below grow on a log scale.
   const towards = (n, many) => Math.min(1, Math.log1p(Math.max(0, n || 0)) / Math.log1p(many));
 
   // Thickness in px: the more unfinished TODOs, the thicker the book.
-  const thickness = (todos) => Math.round(32 + 30 * towards(todos, 150));
+  const thickness = (todos) => Math.round(27 + 24 * towards(todos, 150));
 
   // How far the ribbon hangs out below its book in px, 0 when nothing is open.
-  const ribbon = (changes) => (changes > 0 ? Math.round(18 + 24 * towards(changes, 200)) : 0);
+  const ribbon = (changes) => (changes > 0 ? Math.round(18 + 18 * towards(changes, 200)) : 0);
 
   // Books keep their places, by name, so the one you just opened does not jump to the front.
   function shelve(books) {
@@ -155,21 +158,25 @@
   }
 
   // What stands in for an empty list, or '' when there is something to list.
-  function emptyText(kind, { total, shown, query, tag }) {
+  function emptyText(kind, { total, shown, query, tag, unread }) {
     if (shown) return '';
+    if (unread && !total) return 'These could not be read.';
     if (total && query) return `Nothing here matches \u201c${query}\u201d.`;
     if (total) return `No ${tag} left.`;
     return { changes: 'Nothing open. Everything is committed.', todos: 'No TODOs left in the code.', commits: 'No commits yet.' }[kind];
   }
+
+  // A warning starts with the name of the part that failed. An empty list then means nothing.
+  const unread = (b, part) => b.warnings.some((w) => w.startsWith(part));
 
   const allDone = (b) => b.commits.length > 0 && !b.changes.total && !b.todos.total && !b.operation && !b.warnings.length;
 
   // "4", or "500+" when the count stopped at a cap.
   const total = ({ total: n, capped }) => `${n}${capped ? '+' : ''}`;
 
-  const view = { DAY, plural, age, shortPath, cleanError, splitPath,
+  const view = { DAY, plural, age, shortPath, cleanError, todoText, splitPath,
     hash, CLOTHS, cover, thickness, ribbon, shelve, bookFacts, shelfLine,
-    stateFacts, branchName, statusName, delta, splitSubject, tagCounts, matches, firstFew, emptyText, allDone, total };
+    stateFacts, branchName, statusName, delta, splitSubject, tagCounts, matches, firstFew, emptyText, unread, allDone, total };
   if (typeof module !== 'undefined' && module.exports) module.exports = view;
   else root.view = view;
 })(typeof window === 'undefined' ? globalThis : window);
