@@ -6,7 +6,14 @@ const path = require('path');
 // Builds real repos for tests, cut off from the machine's own git config. The code under test runs
 // in this process, so it is cut off the same way.
 const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'where-was-i-')));
-process.on('exit', () => fs.rmSync(base, { recursive: true, force: true, maxRetries: 3 }));
+process.on('exit', () => {
+  // On Windows a git that was just stopped can hold its folder a moment longer.
+  try {
+    fs.rmSync(base, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  } catch (err) {
+    console.error(`left ${base} behind: ${err.message}`); // the tests themselves are done
+  }
+});
 const emptyConfig = path.join(base, 'gitconfig');
 fs.writeFileSync(emptyConfig, '');
 process.env.GIT_CONFIG_GLOBAL = emptyConfig;
