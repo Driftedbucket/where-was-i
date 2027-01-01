@@ -16,7 +16,7 @@ function letterOf(xy) {
 // by a second record holding the old path. Paths can hold spaces, so fields are split by count.
 function parseStatus(text) {
   const result = {
-    oid: null, branch: null, detached: false, upstream: null, ahead: 0, behind: 0, stashes: 0,
+    oid: null, branch: null, detached: false, upstream: null, ahead: null, behind: null, stashes: 0,
     changes: { staged: 0, unstaged: 0, untracked: 0, conflicted: 0, files: [] },
   };
   const { changes } = result;
@@ -38,6 +38,7 @@ function parseStatus(text) {
       } else if (key === 'branch.upstream') result.upstream = value;
       else if (key === 'branch.ab') {
         const m = value.match(/^\+(\d+) -(\d+)$/);
+        // Without this line there is no such upstream, which is not the same as being level with it.
         if (m) [result.ahead, result.behind] = [Number(m[1]), Number(m[2])];
       } else if (key === 'stash') result.stashes = Number(value) || 0;
     } else if (record[0] === '1' || record[0] === '2') {
@@ -90,16 +91,18 @@ function parseNumstat(text) {
 // `git log -z --numstat --format=LOG_FORMAT`. The mark starts each commit. Merges come without
 // numbers: what they brought in was done in the commits they merge.
 const MARK = '\x01';
-const LOG_FORMAT = ['%x01', '%H', '%h', '%at', '%ae', '%an', '%s', ''].join('%x00');
+const LOG_FORMAT = ['%x01', '%H', '%h', '%at', '%ct', '%ae', '%ce', '%an', '%s', ''].join('%x00');
 
 function parseLog(text) {
   const commits = [];
   const records = text.split('\0');
   for (let at = 0; at < records.length;) {
-    if (records[at] === MARK && at + 6 < records.length) {
-      const [hash, short, date, email, author, subject] = records.slice(at + 1, at + 7);
-      commits.push({ hash, short, date: Number(date) * 1000, email, author, subject, files: [] });
-      at += 7;
+    if (records[at] === MARK && at + 8 < records.length) {
+      const [hash, short, date, committed, email, committer, author, subject] = records.slice(at + 1, at + 9);
+      commits.push({
+        hash, short, date: Number(date) * 1000, committed: Number(committed) * 1000, email, committer, author, subject, files: [],
+      });
+      at += 9;
       continue;
     }
     const entry = commits.length ? readNumstat(records, at) : null;

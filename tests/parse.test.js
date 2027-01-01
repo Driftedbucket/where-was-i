@@ -14,7 +14,7 @@ test('status: branch, upstream, counts and stashes', () => {
 
 test('status: no commits yet, and a detached HEAD', () => {
   const fresh = parseStatus(['# branch.oid (initial)', '# branch.head main', ''].join(Z));
-  assert.deepEqual([fresh.oid, fresh.branch], [null, 'main']);
+  assert.deepEqual([fresh.oid, fresh.branch, fresh.ahead, fresh.behind], [null, 'main', null, null]);
   const loose = parseStatus([`# branch.oid ${H}`, '# branch.head (detached)', ''].join(Z));
   assert.deepEqual([loose.branch, loose.detached], [null, true]);
 });
@@ -54,12 +54,13 @@ test('numstat: numbers, binary files and renames', () => {
 });
 
 test('log: a commit, a merge and an empty commit, each with its own files', () => {
-  const head = (n, subject) => ['\x01', H, `aaaa${n}`, `170000000${n}`, 'me@x.y', 'Me', subject, ''].join(Z);
+  const head = (n, subject) => ['\x01', H, `aaaa${n}`, `170000000${n}`, `180000000${n}`, 'me@x.y', 'ana@x.y', 'Me', subject, ''].join(Z);
   const commits = parseLog(
     `${head(3, 'merge')}${Z}${head(2, '')}${Z}${head(1, 'feat: cart')}${Z}\n2\t1\tsrc/cart.js${Z}0\t0\t${Z}a.js${Z}b.js${Z}`);
   assert.deepEqual(commits.map((c) => [c.short, c.subject, c.files.map((f) => f.path)]),
     [['aaaa3', 'merge', []], ['aaaa2', '', []], ['aaaa1', 'feat: cart', ['src/cart.js', 'b.js']]]);
-  assert.equal(commits[2].date, 1700000001000);
+  assert.deepEqual([commits[2].date, commits[2].committed], [1700000001000, 1800000001000]);
+  assert.deepEqual([commits[2].email, commits[2].committer], ['me@x.y', 'ana@x.y']);
   assert.deepEqual(parseLog(''), []);
 });
 

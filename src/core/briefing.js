@@ -19,7 +19,7 @@ const idOf = (root) => crypto.createHash('sha1').update(root).digest('hex').slic
 // `git status` and `git diff` run a filter driver's clean or process command on files whose stat data
 // changed. All drivers are switched off, your own too: git-lfs is set up in your config, but takes
 // commands (lfs.extension.*) from the repo's, and it writes to .git.
-const CONFIG_KEYS = '^(remote\\..*\\.url|user\\.email|author\\.email|filter\\..*\\.(clean|process))$';
+const CONFIG_KEYS = '^(remote\\..*\\.url|user\\.email|author\\.email|branch\\..*\\.remote|filter\\..*\\.(clean|process))$';
 
 function filterGuard(entries) {
   const drivers = new Set();
@@ -44,13 +44,43 @@ function emailOf(entries) {
   return last('author.email') || last('user.email') || null;
 }
 
+// Whether the upstream can have your commits at all. `.` is this repo: the branch tracks another
+// local one. Without numbers there is no such branch, be it deleted or never pushed.
+function upstreamStateOf({ branch, upstream, ahead }, entries) {
+  if (!upstream) return null;
+  if (ahead === null) return 'gone';
+  const remote = entries.findLast((e) => e.key === `branch.${branch}.remote`)?.value;
+  return remote === '.' ? 'local' : 'remote';
+}
+
+// When you last committed: a rebase, an amend or a cherry-pick keeps the old author date. A commit of
+// yours that somebody else put in place, as GitHub does on a merge, tells only when you wrote it.
+function lastCommitted(log, me) {
+  const mine = (email) => me !== null && email.toLowerCase() === me;
+  return log.map((c) => (mine(c.committer) ? c.committed : mine(c.email) ? c.date : 0)).reduce((a, b) => Math.max(a, b), 0) || null;
+}
+
 // Files git keeps while something is half done. A rebase comes first: it can have a cherry-pick or
 // a merge of its own going on. In a linked worktree all of them are in its own git folder.
 const OPERATIONS = [
   ['rebase-merge', 'rebase'], ['rebase-apply/rebasing', 'rebase'], ['MERGE_HEAD', 'merge'],
-  ['CHERRY_PICK_HEAD', 'cherry-pick'], ['REVERT_HEAD', 'revert'], ['BISECT_LOG', 'bisect'],
+  ['rebase-apply/applying', 'am'], ['CHERRY_PICK_HEAD', 'cherry-pick'], ['REVERT_HEAD', 'revert'], ['BISECT_LOG', 'bisect'],
 ];
-const operationIn = (gitDir) => OPERATIONS.find(([file]) => fs.existsSync(path.join(gitDir, file)))?.[1] ?? null;
+
+function operationIn(gitDir) {
+  const [, operation] = OPERATIONS.find(([file]) => fs.existsSync(path.join(gitDir, file))) || [];
+  return operation ?? sequenceIn(gitDir);
+}
+
+// Between two commits of a longer cherry-pick or revert only the list of what is left tells.
+function sequenceIn(gitDir) {
+  try {
+    const [, step] = /^(pick|revert)\b/m.exec(fs.readFileSync(path.join(gitDir, 'sequencer', 'todo'), 'utf8')) || [];
+    return { pick: 'cherry-pick', revert: 'revert' }[step] ?? null;
+  } catch {
+    return null;
+  }
+}
 
 // The commits at which a shallow clone stops. Their parents are missing, so git shows each as if it
 // had written the whole project.
@@ -100,7 +130,7 @@ function toCommit({ files, email, ...commit }, { me, shallow }) {
 // one by running git status there, under the submodule's own config, which the guard has not seen.
 async function readStatus(git, root, guard, signal) {
   return parseStatus(await git.run(root, [...guard, 'status', '--porcelain=v2', '--branch', '--show-stash', '-z',
-    '--untracked-files=all', '--ignore-submodules=dirty', '--find-renames'], { signal }));
+    '--ahead-behind', '--untracked-files=all', '--ignore-submodules=dirty', '--find-renames'], { signal }));
 }
 
 async function readSizes(git, root, guard, signal) {
@@ -179,7 +209,7 @@ async function readBriefing(root, { now = Date.now(), signal, git = createGit() 
   ]);
   signal?.throwIfAborted();
 
-  const touched = [commits.find((c) => c.mine)?.date, changes.files[0]?.modified].filter((ms) => ms != null);
+  const touched = [lastCommitted(log, me), changes.files[0]?.modified].filter((ms) => ms != null);
   const briefing = {
     id: idOf(root),
     root,
@@ -188,8 +218,10 @@ async function readBriefing(root, { now = Date.now(), signal, git = createGit() 
     branch: status.branch,
     detached: status.detached,
     upstream: status.upstream,
+    upstreamState: upstreamStateOf(status, entries),
     ahead: status.ahead,
     behind: status.behind,
+    identity: me !== null,
     stashes: status.stashes,
     operation: place.operation,
     commits,
