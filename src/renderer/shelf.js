@@ -38,6 +38,8 @@
           spine.dataset.gilt = look.gilt;
           spine.classList.toggle('missing', Boolean(book.missing));
           spine.classList.toggle('dim', dim);
+          // A short spine holds about nine large letters; longer names get smaller ones.
+          spine.classList.toggle('medium', book.name.length > 9 && book.name.length <= 17);
           spine.classList.toggle('long', book.name.length > 17);
           if (open) spine.setAttribute('aria-current', 'page'); else spine.removeAttribute('aria-current');
           spine.setAttribute('aria-label', `${book.name}, ${view.bookFacts(book)}`);

@@ -108,7 +108,7 @@ h1 { display: flex; align-items: center; gap: 10px; color: var(--lamp); font-siz
 .slot { position: relative; display: flex; align-items: flex-end; height: var(--shelf); padding-bottom: var(--board); }
 
 .book {
-  position: relative; display: grid; place-items: center; width: var(--thick); height: calc((var(--shelf) - var(--board) - 20px) * var(--tall)); padding: 20px 0 22px;
+  position: relative; display: grid; place-items: center; width: var(--thick); height: calc((var(--shelf) - var(--board) - 20px) * var(--tall)); padding: 16px 0 17px;
   border: 0; border-radius: 4px 4px 1px 1px; cursor: pointer; color: var(--cream);
   background: linear-gradient(90deg, rgb(12 4 14 / .5), transparent 16%, rgb(255 236 200 / .2) 34%, transparent 58%, rgb(12 4 14 / .42)) var(--cloth);
   box-shadow: 2px 0 5px rgb(12 4 14 / .5); transition: translate .18s cubic-bezier(.2, .9, .3, 1.2), opacity .15s;
@@ -118,7 +118,8 @@ h1 { display: flex; align-items: center; gap: 10px; color: var(--lamp); font-siz
 .book[aria-current] { translate: 0 -12px; box-shadow: 0 0 0 2px var(--lamp), 0 0 22px rgb(255 196 112 / .55); z-index: 2; }
 .book.dim { opacity: .25; }
 .book-name { min-height: 0; max-height: 100%; writing-mode: vertical-rl; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 600 19px/1.15 "Barlow Condensed", sans-serif; letter-spacing: .02em; }
-.book.long .book-name { font-size: 15px; }
+.book.medium .book-name { font-size: 16.5px; letter-spacing: 0; }
+.book.long .book-name { font-size: 15px; letter-spacing: 0; }
 /* Gilt: lines at the head and the foot of the spine, tooled four ways. */
 .gilt { position: absolute; inset: 9px 0 10px; border: solid rgb(246 214 150 / .75); border-width: 1.5px 0; pointer-events: none; }
 .book[data-gilt="1"] .gilt { border-width: 4px 0 1.5px; }
