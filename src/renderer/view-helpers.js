@@ -104,7 +104,7 @@
     if (b.ahead) add(`${b.ahead} to push`, 'ahead');
     if (b.behind) add(`${b.behind} to pull`, 'behind');
     if (!b.detached && !b.upstream && b.commits.length) add(b.remote ? 'branch not pushed yet' : 'only on this computer');
-    else if (b.upstream && !b.ahead && !b.behind) add('level with its remote');
+    else if (b.upstream && !b.ahead && !b.behind) add(`level with ${b.upstream}`);
     if (b.stashes) add(plural(b.stashes, 'stash', 'stashes'));
     return facts;
   }

@@ -107,7 +107,7 @@ const briefing = (over = {}) => ({ branch: 'main', detached: false, upstream: 'o
 const facts = (over) => view.stateFacts(briefing(over)).map((f) => f.text);
 
 test('the state line puts what presses most first', () => {
-  assert.deepEqual(facts({}), ['level with its remote']);
+  assert.deepEqual(facts({}), ['level with origin/main']);
   assert.deepEqual(facts({ operation: 'merge', changes: { conflicted: 2 }, ahead: 2, behind: 1, stashes: 1 }),
     ['A merge is half done', '2 conflicts', '2 to push', '1 to pull', '1 stash']);
   assert.deepEqual(facts({ upstream: null }), ['branch not pushed yet']);
