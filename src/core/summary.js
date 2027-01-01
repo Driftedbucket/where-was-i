@@ -162,6 +162,8 @@ function topicOf(commits, area) {
   }
   const type = shared(read.map((r) => r.type));
   if (type?.value === 'fix') return type.all ? 'all fixes' : 'mostly fixes';
+  // "About the docs, mostly in docs" says it twice.
+  if (type && area?.split('/').some((folder) => folder.startsWith(type.value.replace(/s$/, '')))) return '';
   if (type?.value === 'docs') return `${mostly(type)}about the docs`;
   if (type?.value === 'test') return `${mostly(type)}about the tests`;
   return '';
@@ -213,7 +215,9 @@ function commitSentence(b, now) {
   const work = latestWork(b.commits);
   if (!work.length) {
     const [last] = b.commits;
-    return sentence(`the latest one is ${quoteSubject(last)}, by ${peopleOf([last])} ${dayOf(last.date, now)}`);
+    const day = dayOf(last.date, now);
+    return `${b.commits.length === 1 && b.lastTouched == null ? 'It' : 'The latest commit'} is ${quoteSubject(last)}, `
+      + `by ${peopleOf([last])}${day.startsWith('on ') ? '' : ','} ${day}.`;
   }
   const [last] = work;
   const area = mostlyIn(work.map((c) => c.area));

@@ -91,12 +91,13 @@ test('a project without commits', () => {
 
 test('commits by others are not yours', () => {
   const only = say({ commits: [theirs('feat: a shop'), theirs('init', 'Bo')], lastTouched: null });
-  assert.equal(only, 'None of the commits on main are in your name. The latest one is “A shop”, by Ana on Tuesday. '
+  assert.equal(only, 'None of the commits on main are in your name. The latest commit is “A shop”, by Ana on Tuesday. '
     + 'Nothing is left open: everything is committed and pushed.');
   assert.match(say({ commits: Array(20).fill(theirs('x')), lastTouched: null }), /^None of the last 20 commits on main are in your name\./);
-  assert.match(say({ commits: [theirs('x')], lastTouched: null }), /^The only commit on main is not in your name\./);
+  assert.match(say({ commits: [theirs('x')], lastTouched: null }), /^The only commit on main is not in your name\. It is “X”, by Ana on Tuesday\./);
+  assert.match(say({ commits: [theirs('x', 'Ana', { date: NOW })], lastTouched: null }), /by Ana, today\./);
   const edited = say({ commits: [theirs('feat: a shop')], files: [file('a.js')] });
-  assert.match(edited, /^You were last here .* The latest one is “A shop”, by Ana on Tuesday\./);
+  assert.match(edited, /^You were last here .* The latest commit is “A shop”, by Ana on Tuesday\./);
   assert.doesNotMatch(edited, /Your last/);
 });
 
@@ -115,6 +116,8 @@ test('what the commits were about', () => {
   assert.match(about('fix(src): a', 'feat(src): b'), /two commits were mostly in src, ending/);
   assert.match(about('fix: a', 'fix(x): b'), /were all fixes, mostly in src/);
   assert.match(about('docs: a', 'docs: b'), /were about the docs/);
+  const inDocs = say({ commits: [mine('docs: a', { area: 'docs' }), mine('docs: b', { area: 'docs' })] });
+  assert.match(inDocs, /two commits were mostly in docs, ending/);
   assert.match(about('feat: a', 'chore: b'), /two commits were mostly in src, ending/);
   assert.match(say({ commits: [mine('feat: a'), mine('Odd one')] }), /Your last commit was “A”, and before it came “Odd one”\./);
   assert.match(say({ commits: [mine('a', { files: 1, area: 'src' })] }), /was “A”, in src\./);
