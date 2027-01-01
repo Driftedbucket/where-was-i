@@ -59,6 +59,59 @@ folder instead. The project itself opens in your file manager, editor or a termi
 
 The project is read when you open it, when you come back to the window, and when you ask.
 
+## How it works
+
+```mermaid
+flowchart LR
+  project[("your project")]
+  subgraph MAIN["Main process"]
+    locate["locate<br/>find the repo"] --> git["git<br/>commits and changes"]
+    locate --> todos["todos<br/>tags in comments"]
+    git & todos --> summary["summary<br/>plain rules, no AI"]
+    summary --> briefing["briefing"]
+    opener["open in the editor,<br/>folder or terminal"]
+  end
+  win["Window"]
+  shelf[("shelf.json")]
+  project -. "reads only" .-> git & todos
+  briefing -- state --> win
+  briefing --> shelf
+  win -- "open, by id" --> opener
+```
+
+The shapes the parts share are in [docs/CONTRACT.md](docs/CONTRACT.md). The reasons behind the main
+decisions, and the known gaps, are in [NOTES.md](NOTES.md).
+
+## Is it safe?
+
+**It only reads.** Nothing in a project is changed. git is started so that it takes no locks, so it
+does not get in the way of your editor or a commit you are making.
+
+**Opening a project does not run its code.** A repo's own git config can name programs for git to
+run. They are switched off, because you may open a repo someone else made. See
+[SECURITY.md](SECURITY.md) for the list. Your editor and terminal are ordinary programs with their
+own rules, and they only start when you press their button.
+
+**Nothing leaves your computer.** There are no accounts and no telemetry, and the app never fetches.
+The summary is put together on your computer from what git and your files say, by plain rules. No AI
+reads your code.
+
+**What it remembers** is the shelf: the path, name and branch of each project, when you were there,
+and how many changes and TODOs were open. That is `shelf.json` in the app's user-data folder.
+
+## Trouble?
+
+- **"… is not a git project yet."** The folder is not inside a git repo. Run `git init` in it, or open
+  the folder that holds the `.git`.
+- **My commits are shown as someone else's.** They were made with another email address than
+  `git config user.email` gives in that project.
+- **A commit is missing.** Only the newest 20 on the current branch are shown. It may be on another
+  branch.
+- **A TODO is missing.** It has to be in capitals, as a whole word, in a comment. Ignored files, lock
+  files, minified files and binaries are not searched.
+- **Ahead and behind look wrong.** They are as fresh as your last `git fetch`.
+- **Something could not be read.** The window says which part, and still shows the rest.
+
 ## Licence
 
 [MIT](LICENSE).
