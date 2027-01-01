@@ -275,8 +275,9 @@ function changesSentence(b) {
     return sentence(`${kind} ${pathName(file.path)} is ${how}not committed yet`);
   }
   const some = [
-    staged && staged < open ? `${number(staged)} of them ${partly === staged ? 'partly ' : ''}staged` : '',
-    partly && partly < staged ? `${number(partly)} only partly` : '',
+    staged && staged < open
+      ? `${number(staged)} of them ${partly === staged ? 'partly ' : ''}staged${partly && partly < staged ? ` (${number(partly)} only partly)` : ''}`
+      : partly && partly < open ? `${number(partly)} only partly` : '',
     fresh && fresh < open ? `${number(fresh)} ${staged && staged < open ? '' : 'of them '}new` : '',
   ].filter(Boolean);
   const last = lastEdited(b);

@@ -222,7 +222,7 @@ test('files that are only partly staged', () => {
   assert.match(open(file('a.js', half)), /The change to a\.js is only partly staged, and not committed yet\./);
   assert.match(open(file('a.js', { ...half, status: 'D', modified: null })), /The removal of a\.js is not committed yet\./);
   assert.match(open(file('a.js', half), file('b.js')), /Two files are not committed yet, one of them partly staged; you/);
-  assert.match(open(file('a.js', half), file('b.js', { staged: true }), file('c.js')), /not committed yet, two of them staged and one only partly; you/);
+  assert.match(open(file('a.js', half), file('b.js', { staged: true }), file('c.js')), /not committed yet, two of them staged \(one only partly\); you/);
   assert.match(open(file('a.js', half), file('b.js', half)), /Two files are partly staged and not committed yet; you/);
   assert.match(open(file('a.js', half), file('b.js', { staged: true })), /Two files are staged but not committed yet, one only partly; you/);
 });
