@@ -9,6 +9,7 @@ const SAFE_CONFIG = [
   'core.fsmonitor=false',          // a command that `git status` would run
   'core.hooksPath=/dev/null',      // post-index-change could run when the index is refreshed
   'core.pager=cat',
+  'diff.autoRefreshIndex=false',  // `git diff` writes the index even with optional locks off
   'color.ui=false',
   'log.showSignature=false',       // would start gpg.program
   'log.showRoot=true',             // otherwise the first commit has no numbers
