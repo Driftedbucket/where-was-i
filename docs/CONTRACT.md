@@ -56,6 +56,7 @@ These outrank every feature.
     author: 'Me', mine: true,  // mine: author email is this repo's user.email
     date: 1734567890000,       // author date, ms
     files: 3, added: 41, removed: 7,
+    area: 'src/cart' | null,   // folder most of its files are in, for the summary; may be left out
   }],
   changes: {
     staged: 1, unstaged: 3, untracked: 1, conflicted: 0,
