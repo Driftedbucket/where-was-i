@@ -2,6 +2,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { createGit } = require('./git');
+const { refuseShares } = require('./guard');
 
 // One spelling for one folder, so that a project has one id: links, short names and, on Windows,
 // letter case are resolved. Some virtual drives cannot be asked; their paths stay as given.
@@ -34,13 +35,19 @@ function* upFrom(start, home) {
   }
 }
 
+// Without following it, in case it is a link to another computer.
+function hasDotGit(dir) {
+  return fs.lstatSync(path.join(dir, '.git'), { throwIfNoEntry: false }) !== undefined;
+}
+
 // The root of the repo that `folder` is in. Throws an Error with a message for the window.
 async function locate(folder, { home = os.homedir(), git = createGit() } = {}) {
   const start = folderOf(folder);
   const name = path.basename(start) || start;
   let failure = null;
   for (const dir of upFrom(start, home && realPath(home))) {
-    if (!fs.existsSync(path.join(dir, '.git'))) continue;
+    if (!hasDotGit(dir)) continue;
+    refuseShares(dir);
     try {
       const top = (await git.run(dir, ['rev-parse', '--show-toplevel'])).replace(/\r?\n$/, '');
       // core.worktree can name any folder on the disk as the repo's files.

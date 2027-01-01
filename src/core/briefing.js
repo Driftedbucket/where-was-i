@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { createGit, isAbort } = require('./git');
+const { refuseShares } = require('./guard');
 const { parseStatus, parseNumstat, parseLog, parseScopedConfig, cleanRemote, LOG_FORMAT } = require('./parse');
 const { findTodos, orderTodos } = require('./todos');
 const { summarise, mostlyIn } = require('./summary');
@@ -144,6 +145,7 @@ async function toChanges(root, { files, ...counts }, sizes) {
 // Throws when git is missing or the folder is no repo; any smaller failure becomes a warning.
 async function readBriefing(root, { now = Date.now(), signal, git = createGit() } = {}) {
   signal?.throwIfAborted();
+  refuseShares(root);
   const warnings = [];
   const warn = (part, err) => warnings.push(`${part} could not be read: ${err.message}`);
   // Each part is caught on its own. The names are ones summary.js looks for.
