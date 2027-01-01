@@ -135,6 +135,7 @@ test('only the latest run of work is summed up', () => {
 test('merges are left out, unless they are all there is', () => {
   assert.match(say({ commits: [mine("Merge branch 'main' into x"), mine('feat: cart')] }), /Your last commit was “Cart”/);
   assert.match(say({ commits: [mine('Merge the two halves', { files: 0 }), mine('feat: cart')] }), /Your last commit was “Cart”/);
+  assert.match(say({ commits: [mine('feat(cart): merge the vouchers', { files: 0 }), mine('feat: cart')] }), /Your last commit was “Cart”/);
   assert.match(say({ commits: [mine('Merge the two forms'), mine('cart')] }), /was “Merge the two forms”, and before/);
   assert.match(say({ commits: [mine("Merge branch 'main'")] }), /was “Merge branch 'main'”/);
 });

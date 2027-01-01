@@ -97,8 +97,12 @@ function whenOf(ms, now) {
 // Warnings start with the name of the part that failed (see briefing.js).
 const unread = (b, part) => (b.warnings || []).some((w) => w.startsWith(part));
 // git counts no files for a merge, which tells "Merge a into b" from "Merge the two forms".
-const isMerge = (commit) => /^Merge (branch|branches|pull request|remote-tracking|tag|commit)\b/.test(commit.subject)
-  || (commit.files === 0 && /^Merge\b/.test(commit.subject));
+// A merge can have a conventional subject too: `feat(cart): merge the vouchers`.
+function isMerge(commit) {
+  const { text } = readSubject(commit.subject);
+  return /^Merge (branch|branches|pull request|remote-tracking|tag|commit)\b/.test(text)
+    || (commit.files === 0 && /^Merge\b/.test(text));
+}
 
 // `feat(cart)!: keep the voucher (#12)` -> { type: 'feat', scope: 'cart', text: 'Keep the voucher' }
 const CONVENTIONAL = /^(feat|fix|docs|test|tests|refactor|perf|style|build|ci|chore|revert|wip)(?:\(([^)]*)\))?!?:\s+(.+)$/i;
