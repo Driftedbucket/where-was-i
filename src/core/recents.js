@@ -88,15 +88,23 @@ function createRecents({ file, platform = process.platform, fsys = fs, folderExi
     }
   }
 
-  const fromBriefing = (briefing, lastOpened) => normaliseBook({
-    root: briefing.root,
-    name: briefing.name,
-    lastOpened,
-    lastTouched: briefing.lastTouched,
-    branch: briefing.branch,
-    openChanges: briefing.changes.total,
-    todos: briefing.todos.total,
-  }, p);
+  const indexOf = (root) => books.findIndex((b) => key(b.root) === key(p.normalize(root)));
+
+  // A part that could not be read is not empty: the book keeps what it said before.
+  function fromBriefing(briefing, lastOpened) {
+    const before = books[indexOf(briefing.root)] || {};
+    const unread = (part) => (briefing.warnings || []).some((w) => w.startsWith(part));
+    const status = unread('Open changes') ? before : { branch: briefing.branch, openChanges: briefing.changes.total };
+    return normaliseBook({
+      root: briefing.root,
+      name: briefing.name,
+      lastOpened,
+      lastTouched: briefing.lastTouched || before.lastTouched,
+      branch: status.branch,
+      openChanges: status.openChanges,
+      todos: unread('TODOs') ? before.todos : briefing.todos.total,
+    }, p);
+  }
 
   return {
     list: () => books.map((book) => ({ ...book })),
@@ -111,7 +119,7 @@ function createRecents({ file, platform = process.platform, fsys = fs, folderExi
     },
     // It was only read again: it keeps its place, and one taken off the shelf stays off.
     update(briefing) {
-      const index = books.findIndex((b) => key(b.root) === key(p.normalize(briefing.root)));
+      const index = indexOf(briefing.root);
       if (index === -1) return;
       books[index] = fromBriefing(briefing, books[index].lastOpened);
       save();

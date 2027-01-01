@@ -84,6 +84,16 @@ test('a read keeps the place on the shelf, and does not bring back a forgotten b
   assert.equal(shelf.find(bookId(a)), null);
 });
 
+test('a part that could not be read keeps what the book said before', (t) => {
+  const dir = tempDir(t);
+  const root = path.join(dir, 'shop');
+  const shelf = createRecents({ file: path.join(dir, 'shelf.json') });
+  shelf.add(briefing(root, { branch: 'feat', changes: { total: 4 }, todos: { total: 9 } }), 1);
+  shelf.update(briefing(root, { branch: null, changes: { total: 0 }, todos: { total: 0 }, warnings: ['Open changes could not be read: x', 'TODOs could not be read: x'] }));
+  const { branch, openChanges, todos } = shelf.find(bookId(root));
+  assert.deepEqual([branch, openChanges, todos], ['feat', 4, 9]);
+});
+
 test('drops bad values one by one', (t) => {
   const dir = tempDir(t);
   const file = path.join(dir, 'shelf.json');
