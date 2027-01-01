@@ -6,6 +6,7 @@ const failed = (message) => ({ ok: false, message });
 const NOTHING = failed('');
 const NOTHING_OPEN = failed('No project is open.');
 const WAKE_MS = 5000; // coming back to the window reads again, unless that just happened
+const ONLY_DEMO = failed('Demo mode: only the pretend projects can be opened.');
 const NOT_ON_SHELF = failed('That project is no longer on the shelf.');
 
 // What went wrong, as a sentence for the window. Our own errors are sentences already; those from
@@ -22,7 +23,7 @@ function sentence(err, name) {
 // pickFolder() -> path | null, copy(text) fills the clipboard.
 function createSession({
   locate, readBriefing, recents, openers, pickFolder, copy, onUpdate = () => {},
-  now = Date.now, platform = process.platform, home,
+  now = Date.now, platform = process.platform, home, demo = false,
 }) {
   const p = platform === 'win32' ? path.win32 : path.posix;
   let current = null;
@@ -32,7 +33,7 @@ function createSession({
   let lastRead = -Infinity;
   let running = null; // { stop, bookId } of the read under way
 
-  const state = () => ({ shelf: recents.list(), current, loading, error, demo: false, platform, home });
+  const state = () => ({ shelf: recents.list(), current, loading, error, demo, platform, home });
   const update = () => onUpdate(state());
 
   function cancel() {
@@ -104,6 +105,7 @@ function createSession({
   }
 
   function openPath(folder) {
+    if (demo) return ONLY_DEMO;
     if (typeof folder !== 'string' || !p.isAbsolute(folder)) return failed('Only a folder on this computer can be opened.');
     return open(folder);
   }
@@ -121,6 +123,7 @@ function createSession({
     checkShelf,
     openPath,
     async chooseProject() {
+      if (demo) return ONLY_DEMO;
       const folder = await pickFolder();
       return folder ? openPath(folder) : NOTHING;
     },
