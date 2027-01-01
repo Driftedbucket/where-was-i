@@ -1,7 +1,10 @@
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 const { EventEmitter } = require('events');
-const { createOpeners, editorCommand, terminalCommand, findOnPath } = require('../src/main/open');
+const { createOpeners, editorCommand, terminalCommand, findOnPath, fileArgs } = require('../src/main/open');
 
 const has = (...files) => (p) => files.includes(p);
 const win = (files, env = {}) => ({
@@ -101,4 +104,68 @@ test('never hands openPath something that is no longer a folder', async () => {
     assert.equal((await openers[open]('C:\\code\\gone')).ok, false, open);
   }
   assert.deepEqual([opened, calls], [[], []]);
+});
+
+// A project with one file, a file next to it, and openers that record what they were asked to do.
+function project(t, { files = VS_CODE, fail = false } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'where-was-i-open-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const root = path.join(dir, 'shop');
+  fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'src', 'cart.js'), '');
+  fs.writeFileSync(path.join(dir, 'secret.txt'), '');
+  const calls = [];
+  const shown = [];
+  const openers = createOpeners({
+    ...win(files), spawn: fakeSpawn(calls, { fail }), showItem: (p) => shown.push(p), openPath: () => assert.fail('a file must never be run'),
+  });
+  return { dir, root, calls, shown, openers };
+}
+
+test('opens a file at its line', async (t) => {
+  const { root, calls, openers } = project(t);
+  const full = path.join(root, 'src', 'cart.js');
+  assert.equal((await openers.openFile(root, 'src/cart.js', 88)).ok, true);
+  assert.equal((await openers.openFile(root, 'src/cart.js')).ok, true);
+  assert.deepEqual(calls.map((c) => c.args), [['-g', `${full}:88`], [full]]);
+});
+
+test('shows the file in its folder when there is no editor, and never runs it', async (t) => {
+  for (const options of [{ files: [] }, { fail: true }]) {
+    const { root, shown, openers } = project(t, options);
+    assert.equal((await openers.openFile(root, 'src/cart.js', 88)).ok, true);
+    assert.deepEqual(shown, [path.join(root, 'src', 'cart.js')]);
+  }
+});
+
+test('opens nothing outside the project, nor folders or files that are gone', async (t) => {
+  const { dir, root, calls, shown, openers } = project(t);
+  for (const bad of ['../secret.txt', path.join(dir, 'secret.txt'), 'src', '', 'src/gone.js', 'src/cart.js/x']) {
+    assert.equal((await openers.openFile(root, bad, 1)).ok, false, bad);
+  }
+  assert.deepEqual([calls, shown], [[], []]);
+});
+
+test('does not follow a link out of the project', async (t) => {
+  const { dir, root, calls, shown, openers } = project(t);
+  // A junction needs no rights on Windows, and is a plain link elsewhere.
+  fs.symlinkSync(dir, path.join(root, 'out'), 'junction');
+  const result = await openers.openFile(root, 'out/secret.txt', 1);
+  assert.equal(result.ok, false);
+  assert.match(result.message, /outside the project/);
+  assert.deepEqual([calls, shown], [[], []]);
+});
+
+test('a project reached through a link still opens its own files', async (t) => {
+  const { dir, root, calls, openers } = project(t);
+  const link = path.join(dir, 'link');
+  fs.symlinkSync(root, link, 'junction');
+  assert.equal((await openers.openFile(link, 'src/cart.js', 2)).ok, true);
+  assert.equal(calls.length, 1);
+});
+
+test('a name with a colon or a dash cannot change what VS Code does', () => {
+  assert.deepEqual(fileArgs('/c/a:12', 5, 'linux'), ['/c/a:12']);
+  assert.deepEqual(fileArgs('/c/--wait', 5, 'linux'), ['-g', '/c/--wait:5']);
+  assert.deepEqual(fileArgs('C:\\c\\a.js', 5, 'win32'), ['-g', 'C:\\c\\a.js:5']);
 });
