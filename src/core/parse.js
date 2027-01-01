@@ -1,3 +1,5 @@
+const { redact } = require('./git');
+
 // Pure parsers for git's machine-readable output. Each takes the text a git command printed.
 
 // The status letter shown for a file: M A D R U ?. Copies count as added, type changes as modified.
@@ -116,8 +118,10 @@ function parseScopedConfig(text) {
 // `https://me:ghp_x@github.com/me/shop.git` and `git@github.com:me/shop.git` both become
 // `github.com/me/shop`. Local paths stay as they are.
 function cleanRemote(url) {
-  if (!url || !url.trim()) return null;
-  let text = url.trim();
+  // `gcrypt::https://...` names a program of git's that talks to the address behind it.
+  const given = (url || '').trim();
+  let text = given.replace(/^(?:[a-z0-9+.-]+::)+/i, '');
+  if (!text || (text !== given && /\s/.test(text))) return null; // ext:: is followed by a command
   const scheme = /^([a-z][a-z0-9+.-]*):\/\/(.*)$/i.exec(text);
   // scp-like `user@host:path`; `C:/x` and `C:\x` are Windows paths, not hosts.
   const scp = !scheme && /^(?:[^@/\\\s]+@)?([^:/\\\s]{2,}):(.+)$/.exec(text);
@@ -133,7 +137,7 @@ function cleanRemote(url) {
   } else if (scp) {
     text = `${scp[1]}/${scp[2].replace(/^\/+/, '')}`;
   } else {
-    return text;
+    return redact(text);
   }
   return text.replace(/[?#].*$/, '').replace(/\/+$/, '').replace(/\.git$/, '') || null;
 }

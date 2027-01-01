@@ -76,6 +76,10 @@ test('remotes lose their scheme, user and token', () => {
     'ssh://git@host.example:2222/me/shop': 'host.example:2222/me/shop',
     'https://me:tok/en@github.com/me/shop?x=1': 'github.com/me/shop',
     'C:\\code\\shop.git': 'C:\\code\\shop.git',
+    'gcrypt::https://me:ghp_x@github.com/me/shop': 'github.com/me/shop',
+    'a::b::ssh://me:x@host/shop.git': 'host/shop',
+    'codecommit::eu-west-1://profile@shop': 'shop',
+    'ext::ssh -i key me@host %S shop': null,
     '': null,
   };
   for (const [url, expected] of Object.entries(cases)) assert.equal(cleanRemote(url), expected, url);
