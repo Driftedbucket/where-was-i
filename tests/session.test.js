@@ -230,3 +230,33 @@ test('waking on the shelf looks which projects are still there', async () => {
   await session.wake();
   assert.equal(recents.checks, 1);
 });
+
+function recordingOpeners(calls) {
+  const record = (name) => async (...args) => { calls.push([name, ...args]); return { ok: true, message: name }; };
+  return Object.fromEntries(['openFile', 'openFolder', 'openEditor', 'openTerminal'].map((name) => [name, record(name)]));
+}
+
+test('looks up changes and TODOs by id', async () => {
+  const calls = [];
+  const { session } = await opened({ openers: recordingOpeners(calls) });
+  assert.equal((await session.openChange('c1')).ok, true);
+  assert.equal((await session.openTodo('t1')).ok, true);
+  assert.deepEqual(calls, [['openFile', ROOTS.a, 'src/cart.js', undefined], ['openFile', ROOTS.a, 'src/tax.js', 88]]);
+  for (const bad of ['../../etc/passwd', 't1', '']) assert.equal((await session.openChange(bad)).ok, false);
+  assert.equal((await session.openTodo('c1')).message, 'That TODO is no longer in the list.');
+  assert.equal(calls.length, 2);
+});
+
+test('opens the project itself and copies its summary', async () => {
+  const calls = [];
+  const { session } = await opened({ openers: recordingOpeners(calls), copy: (text) => calls.push(['copy', text]) });
+  for (const name of ['openFolder', 'openEditor', 'openTerminal', 'copySummary']) assert.equal((await session[name]()).ok, true);
+  assert.deepEqual(calls, [['openFolder', ROOTS.a], ['openEditor', ROOTS.a], ['openTerminal', ROOTS.a], ['copy', 'You were in a.']]);
+});
+
+test('with no project open there is nothing to open or copy', async () => {
+  const { session } = setup();
+  for (const name of ['openFolder', 'openEditor', 'openTerminal', 'copySummary', 'openChange', 'openTodo']) {
+    assert.deepEqual(await session[name]('c1'), { ok: false, message: 'No project is open.' }, name);
+  }
+});

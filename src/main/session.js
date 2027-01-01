@@ -18,9 +18,10 @@ function sentence(err, name) {
 }
 
 // Everything the window can ask for, without Electron.
-// locate and readBriefing are Core's, recents is the shelf, pickFolder() -> path | null.
+// locate and readBriefing are Core's, recents is the shelf, openers come from open.js,
+// pickFolder() -> path | null, copy(text) fills the clipboard.
 function createSession({
-  locate, readBriefing, recents, pickFolder, onUpdate = () => {},
+  locate, readBriefing, recents, openers, pickFolder, copy, onUpdate = () => {},
   now = Date.now, platform = process.platform, home,
 }) {
   const p = platform === 'win32' ? path.win32 : path.posix;
@@ -107,6 +108,14 @@ function createSession({
     return open(folder);
   }
 
+  // The window names files by id only; they are looked up in the briefing it was given.
+  async function openListed(list, id, gone) {
+    const item = list.find((entry) => entry.id === id);
+    return item ? openers.openFile(current.root, item.path || item.file, item.line) : failed(gone);
+  }
+
+  const withProject = (work) => async () => (current ? work(current) : NOTHING_OPEN);
+
   return {
     state,
     checkShelf,
@@ -141,6 +150,17 @@ function createSession({
       checkShelf();
       return done();
     },
+    openChange: async (id) => (current
+      ? openListed(current.changes.files, id, 'That change is no longer in the list.') : NOTHING_OPEN),
+    openTodo: async (id) => (current
+      ? openListed(current.todos.items, id, 'That TODO is no longer in the list.') : NOTHING_OPEN),
+    openFolder: withProject(({ root }) => openers.openFolder(root)),
+    openEditor: withProject(({ root }) => openers.openEditor(root)),
+    openTerminal: withProject(({ root }) => openers.openTerminal(root)),
+    copySummary: withProject(({ summary }) => {
+      copy(summary);
+      return done('Copied the summary.');
+    }),
     stop: cancel,
   };
 }
