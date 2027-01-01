@@ -144,7 +144,7 @@ h1 { display: flex; align-items: center; gap: 10px; color: var(--lamp); font-siz
 .scene .sleeping, .scene .snore, .scene .eyes.shut, .scene .eyes.glad, .scene .leaf { display: none; }
 #gaze { transition: translate .2s; }
 .sway { transition: translate .5s; }
-[data-mood="asleep"] .sway { translate: 0 5px; }
+[data-mood="asleep"] .sway { translate: 0 1px; }
 [data-mood="asleep"] .lit { opacity: .34; }
 [data-mood="asleep"] .shade { fill: #a87442; }
 [data-mood="asleep"] .rim { fill: #87502e; }
