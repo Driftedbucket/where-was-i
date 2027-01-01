@@ -62,7 +62,7 @@ async function opened(extra) {
 
 test('opens a project and puts it on the shelf', async () => {
   const { session, states } = await opened();
-  assert.deepEqual(states[0].loading, { name: 'a' });
+  assert.deepEqual(states[0].loading, { name: 'a', again: false });
   assert.equal(states[0].current, null);
   const { shelf, current, loading, error, demo, platform, home } = session.state();
   assert.deepEqual([shelf.map((b) => b.id), current.name, loading, error], [['id-a'], 'a', null, null]);
@@ -92,7 +92,7 @@ test('an overtaken read that fails says nothing and keeps the newer one loading'
   session.openPath(ROOTS.b);
   reads[0].reject(new Error('aborted'));
   assert.deepEqual(await first, { ok: false, message: '' });
-  assert.deepEqual([session.state().loading, session.state().error], [{ name: 'b' }, null]);
+  assert.deepEqual([session.state().loading, session.state().error], [{ name: 'b', again: false }, null]);
 });
 
 test('a folder that cannot be opened leaves the open project as it was', async () => {
@@ -168,7 +168,7 @@ test('a forgotten book stays off the shelf, even one still being opened', async 
 test('a refresh keeps the old briefing shown while reading', async () => {
   const { session, reads, recents } = await opened();
   const reading = session.refresh();
-  assert.deepEqual([session.state().current.summary, session.state().loading], ['You were in a.', { name: 'a' }]);
+  assert.deepEqual([session.state().current.summary, session.state().loading], ['You were in a.', { name: 'a', again: true }]);
   reads[1].resolve(briefing(ROOTS.a, { summary: 'You did more.' }));
   assert.equal((await reading).ok, true);
   assert.equal(session.state().current.summary, 'You did more.');

@@ -51,7 +51,7 @@ function createSession({
     const mine = { stop: new AbortController(), bookId };
     running = mine;
     if (!quiet) {
-      loading = { name };
+      loading = { name, again: again !== null };
       error = null;
       update();
     }

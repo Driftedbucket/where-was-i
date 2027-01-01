@@ -115,8 +115,8 @@
     const { current, loading, error } = state;
     const query = search.value.trim();
     // Reading the open project again happens quietly; another project dims the page until it is there.
-    const again = rereading || Boolean(loading && current && loading.name === current.name);
-    const opening = Boolean(loading) && !(current && loading.name === current.name);
+    const again = rereading || Boolean(loading && loading.again);
+    const opening = Boolean(loading) && !loading.again;
 
     setText($('shelf-line'), view.shelfLine(state.shelf));
     $('demo').hidden = !state.demo;
@@ -159,6 +159,8 @@
     if (absent && !state.shelf.some((b) => b.id === absent.id)) absent = null;
     const id = (s) => (s && s.current ? s.current.id : null);
     if (absent && id(was) !== id(state) && state.current) absent = null;
+    // What was searched for was the project, not something in it.
+    if (was && id(was) !== id(state)) search.value = '';
     render();
     document.body.classList.add('ready');
     if (!was || id(was) === id(state)) return;
