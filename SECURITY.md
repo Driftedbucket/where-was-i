@@ -12,10 +12,35 @@ A repo's own `.git/config` and attributes can name programs, and git would start
 | Setting | What it would run |
 |---|---|
 | `core.fsmonitor` | A program asked which files changed |
-| `filter.*` drivers | A program each file passes through before it is compared |
+| `filter.*` drivers, your own git-lfs too | A program each file passes through before it is compared. git-lfs also takes commands from the repo's config |
 | `diff.external` and diff drivers | A program that replaces git's own diff |
 | `textconv` | A program that turns a file into text before the diff |
+| Hooks | A program started when git writes its index |
 | Signature programs such as `gpg.program` | A program that checks a commit's signature |
+
+## Network shares
+
+On Windows, only looking at a path like `\\host\share` signs you in to that computer, and gives it your
+user name and a hash of your password. A repo can hold such paths where git follows them by itself. So
+before git is started, these are read as plain text, and a repo that names a share other than the one it
+is on is refused:
+
+- every value in `.git/config`, `config.worktree` and the files they include, except in sections that are
+  only used for fetching, pushing and the like
+- `objects/info/alternates`, and those of the object folders it names
+- a `.git` file and `commondir`
+- links anywhere inside the git folder
+
+Not covered:
+
+- **A `.git` file deeper in the project**, in a submodule or in a repo inside the repo. git looks at where
+  it points while listing files. Finding them first would mean walking through every folder.
+- **Other ways to the network.** A drive letter you connected to a share, or a folder such as `/net` that
+  a Mac or Linux computer connects by itself, looks like any local path.
+- **Changes made in between.** The check comes just before git runs, not at the same moment.
+
+A cloned repo does not bring these along: git does not check out a `.git`. They come with a project handed
+over as a folder or an archive.
 
 ## What it does with your files
 
