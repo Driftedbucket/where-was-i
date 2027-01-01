@@ -96,8 +96,8 @@ function closingQuote(line, open) {
 }
 
 const ANY = TAGS.join('|');
-// First in the comment, give or take some decoration: `// TODO x`, `## FIXME(ana): x`, `/** @todo`.
-// Not `TODO.md`, `TODO-list`, `TODO = 1`, nor a list of tags such as `TODO, FIXME`.
+// A tag comes first in the comment, give or take some decoration such as ##, (name) or /** @.
+// A file name, TODO-list, TODO = 1 or a list of tags such as TODO, FIXME is none.
 const FIRST = new RegExp(`^[\\s*#/;%!<>@\\[(-]*(${ANY})(?![\\w$]|[.-]\\w|\\s*=|\\s*[,|/]\\s*(?:${ANY}))(.*)$`);
 // Later in the comment it takes a colon to tell a note from a mention.
 const LATER = new RegExp(`[\\s(\\[](${ANY})(?:\\([^)]*\\))?:(?!:)(.*)$`);
@@ -107,7 +107,7 @@ const clip = (text) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1).
 
 function cleanNote(text) {
   return clip(text
-    .replace(/^\s*\([^)]*\)/, '')                       // TODO(name)
+    .replace(/^\s*\([^)]*\)/, '')                       // a name, as in (ana)
     .replace(/^[\s\])*:!–—-]+/, '')
     .replace(/\s*(\*+\/|--+>|\*\}|#>|-\}|\]\])\s*\}?\s*$/, '') // the end of a block that was not seen as one
     .replace(/[\s*#=-]+$/, '')
