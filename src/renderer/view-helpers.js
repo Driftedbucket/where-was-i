@@ -96,7 +96,7 @@
   }
 
   // The open project ----------------------------------------------------------
-  const HALF_DONE = { merge: 'A merge', rebase: 'A rebase', 'cherry-pick': 'A cherry-pick', revert: 'A revert', bisect: 'A bisect' };
+  const HALF_DONE = { merge: 'A merge', rebase: 'A rebase', 'cherry-pick': 'A cherry-pick', revert: 'A revert', bisect: 'A bisect', am: 'A git am' };
 
   // What there is to know about the branch besides its name, the most pressing first.
   function stateFacts(b) {
@@ -104,15 +104,23 @@
     const add = (text, kind = '') => facts.push({ text, kind });
     if (b.operation) add(`${HALF_DONE[b.operation] || `A ${b.operation}`} is half done`, 'alarm');
     if (b.changes.conflicted) add(plural(b.changes.conflicted, 'conflict'), 'alarm');
-    if (b.ahead) add(`${b.ahead} to push`, 'ahead');
-    if (b.behind) add(`${b.behind} to pull`, 'behind');
-    if (!b.detached && !b.upstream && b.commits.length) add(b.remote ? 'branch not pushed yet' : 'only on this computer');
-    else if (b.upstream && !b.ahead && !b.behind) add(`level with ${b.upstream}`);
+    // git's status tells all that follows, so without it there is nothing to say.
+    if (unread(b, 'Open changes')) return facts;
+    // "To push" is only right for the branch's own copy on the remote, not for, say, origin/main.
+    const own = b.upstream && b.upstreamState === 'remote' && b.upstream.endsWith(`/${b.branch}`);
+    if (b.ahead) add(own ? `${b.ahead} to push` : `${b.ahead} ahead of ${b.upstream}`, 'ahead');
+    if (b.behind) add(own ? `${b.behind} to pull` : `${b.behind} behind ${b.upstream}`, 'behind');
+    if (b.upstreamState === 'gone') add(`no ${b.upstream} on the remote, as last fetched`);
+    else if (b.upstream && b.ahead === 0 && b.behind === 0) add(`level with ${b.upstream}`);
+    else if (!b.detached && !b.upstream && b.commits.length) add(b.remote ? 'no upstream set' : 'only on this computer');
     if (b.stashes) add(plural(b.stashes, 'stash', 'stashes'));
     return facts;
   }
 
-  const branchName = (b) => (b.detached || !b.branch ? 'No branch checked out' : b.branch);
+  function branchName(b) {
+    if (b.branch) return b.branch;
+    return unread(b, 'Open changes') ? 'Branch not known' : 'No branch checked out';
+  }
 
   const STATUS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'In conflict', '?': 'New, not added to git yet' };
   const statusName = (s) => STATUS[s] || 'Changed';

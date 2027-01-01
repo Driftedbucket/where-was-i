@@ -109,7 +109,7 @@ test('a book says what is open in it', () => {
 
 // The open project
 
-const briefing = (over = {}) => ({ branch: 'main', detached: false, upstream: 'origin/main', remote: 'github.com/me/shop', ahead: 0, behind: 0,
+const briefing = (over = {}) => ({ branch: 'main', detached: false, upstream: 'origin/main', upstreamState: 'remote', remote: 'github.com/me/shop', ahead: 0, behind: 0,
   stashes: 0, operation: null, commits: [{}], changes: { total: 0, conflicted: 0, files: [] }, todos: { total: 0, capped: false, items: [] }, warnings: [], ...over });
 const facts = (over) => view.stateFacts(briefing(over)).map((f) => f.text);
 
@@ -117,10 +117,23 @@ test('the state line puts what presses most first', () => {
   assert.deepEqual(facts({}), ['level with origin/main']);
   assert.deepEqual(facts({ operation: 'merge', changes: { conflicted: 2 }, ahead: 2, behind: 1, stashes: 1 }),
     ['A merge is half done', '2 conflicts', '2 to push', '1 to pull', '1 stash']);
-  assert.deepEqual(facts({ upstream: null }), ['branch not pushed yet']);
+  assert.deepEqual(facts({ upstream: null }), ['no upstream set']);
   assert.deepEqual(facts({ upstream: null, remote: null }), ['only on this computer']);
   assert.deepEqual(facts({ upstream: null, remote: null, commits: [] }), []);
   assert.deepEqual(facts({ upstream: null, branch: null, detached: true }), []);
+});
+
+test('only a branch level with its own remote copy has nothing to push', () => {
+  const gone = { upstreamState: 'gone', ahead: null, behind: null };
+  assert.deepEqual(facts(gone), ['no origin/main on the remote, as last fetched']);
+  assert.deepEqual(facts({ branch: 'feat', ahead: 1 }), ['1 ahead of origin/main']);
+  assert.deepEqual(facts({ branch: 'feat', upstream: 'main', upstreamState: 'local', behind: 2 }), ['2 behind main']);
+});
+
+test('a status that could not be read is not told as facts', () => {
+  const failed = { branch: null, upstream: null, upstreamState: null, ahead: null, behind: null, warnings: ['Open changes could not be read: x'] };
+  assert.deepEqual(facts(failed), []);
+  assert.equal(view.branchName(briefing(failed)), 'Branch not known');
 });
 
 test('a detached head has no branch to name', () => {
