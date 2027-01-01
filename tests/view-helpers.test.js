@@ -99,3 +99,73 @@ test('a book says what is open in it', () => {
   assert.equal(view.shelfLine([book({ openChanges: 2 }), book()]), '2 projects on the shelf, 1 with open changes');
   assert.equal(view.shelfLine([book({ openChanges: 2, missing: true })]), '1 project on the shelf, none with open changes');
 });
+
+// The open project
+
+const briefing = (over = {}) => ({ branch: 'main', detached: false, upstream: 'origin/main', remote: 'github.com/me/shop', ahead: 0, behind: 0,
+  stashes: 0, operation: null, commits: [{}], changes: { total: 0, conflicted: 0, files: [] }, todos: { total: 0, capped: false, items: [] }, warnings: [], ...over });
+const facts = (over) => view.stateFacts(briefing(over)).map((f) => f.text);
+
+test('the state line puts what presses most first', () => {
+  assert.deepEqual(facts({}), ['level with its remote']);
+  assert.deepEqual(facts({ operation: 'merge', changes: { conflicted: 2 }, ahead: 2, behind: 1, stashes: 1 }),
+    ['A merge is half done', '2 conflicts', '2 to push', '1 to pull', '1 stash']);
+  assert.deepEqual(facts({ upstream: null }), ['branch not pushed yet']);
+  assert.deepEqual(facts({ upstream: null, remote: null }), ['only on this computer']);
+  assert.deepEqual(facts({ upstream: null, remote: null, commits: [] }), []);
+  assert.deepEqual(facts({ upstream: null, branch: null, detached: true }), []);
+});
+
+test('a detached head has no branch to name', () => {
+  assert.equal(view.branchName(briefing()), 'main');
+  assert.equal(view.branchName(briefing({ branch: null, detached: true })), 'No branch checked out');
+});
+
+test('line counts leave out what is zero or unknown', () => {
+  assert.deepEqual(view.delta({ added: 12, removed: 3 }).map((d) => d.text), ['+12', '\u22123']);
+  assert.deepEqual(view.delta({ added: 0, removed: 3 }).map((d) => d.kind), ['minus']);
+  assert.deepEqual(view.delta({ added: null, removed: null }), []);
+});
+
+test('conventional subjects come apart, others stay whole', () => {
+  assert.deepEqual(view.splitSubject('feat(cart)!: add vouchers'), { type: 'feat', scope: 'cart', breaking: true, text: 'add vouchers' });
+  assert.deepEqual(view.splitSubject('Fix: rounding'), { type: 'fix', scope: '', breaking: false, text: 'rounding' });
+  assert.equal(view.splitSubject('note: buy milk').type, '');
+  assert.equal(view.splitSubject('note: buy milk').text, 'note: buy milk');
+  assert.equal(view.splitSubject('fix:').text, 'fix:');
+  assert.equal(view.splitSubject('').text, 'No message');
+});
+
+test('tags are counted, most pressing first', () => {
+  const items = ['TODO', 'XXX', 'TODO', 'FIXME', 'NEW'].map((tag) => ({ tag }));
+  assert.deepEqual(view.tagCounts(items), [{ tag: 'FIXME', count: 1 }, { tag: 'TODO', count: 2 }, { tag: 'XXX', count: 1 }, { tag: 'NEW', count: 1 }]);
+});
+
+test('search wants every word, in any order', () => {
+  assert.ok(view.matches('', 'anything'));
+  assert.ok(view.matches('  cart  TAX', 'apply tax', null, 'src/cart.js'));
+  assert.ok(!view.matches('cart tax', 'src/cart.js'));
+});
+
+test('a list is only cut when that hides more than two', () => {
+  const list = Array.from({ length: 9 }, (_, i) => i);
+  assert.equal(view.firstFew(list, 6, false).length, 6);
+  assert.equal(view.firstFew(list, 7, false).length, 9);
+  assert.equal(view.firstFew(list, 6, true).length, 9);
+});
+
+test('an empty list says why it is empty', () => {
+  assert.equal(view.emptyText('todos', { total: 3, shown: 3 }), '');
+  assert.equal(view.emptyText('todos', { total: 3, shown: 0, query: 'tax' }), 'Nothing here matches \u201ctax\u201d.');
+  assert.equal(view.emptyText('todos', { total: 0, shown: 0, query: 'tax' }), 'No TODOs left in the code.');
+  assert.equal(view.emptyText('commits', { total: 0, shown: 0 }), 'No commits yet.');
+});
+
+test('a project is all done only when nothing at all is left', () => {
+  assert.ok(view.allDone(briefing()));
+  assert.ok(!view.allDone(briefing({ commits: [] })));
+  assert.ok(!view.allDone(briefing({ warnings: ['TODOs could not be read'] })));
+  assert.ok(!view.allDone(briefing({ changes: { total: 1 } })));
+  assert.equal(view.total({ total: 500, capped: true }), '500+');
+  assert.equal(view.total({ total: 3, capped: false }), '3');
+});

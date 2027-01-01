@@ -92,8 +92,84 @@
     return `${plural(shelf.length, 'project')} on the shelf, ${open ? `${open} with open changes` : 'none with open changes'}`;
   }
 
+  // The open project ----------------------------------------------------------
+  const HALF_DONE = { merge: 'A merge', rebase: 'A rebase', 'cherry-pick': 'A cherry-pick', revert: 'A revert', bisect: 'A bisect' };
+
+  // What there is to know about the branch besides its name, the most pressing first.
+  function stateFacts(b) {
+    const facts = [];
+    const add = (text, kind = '') => facts.push({ text, kind });
+    if (b.operation) add(`${HALF_DONE[b.operation] || `A ${b.operation}`} is half done`, 'alarm');
+    if (b.changes.conflicted) add(plural(b.changes.conflicted, 'conflict'), 'alarm');
+    if (b.ahead) add(`${b.ahead} to push`, 'ahead');
+    if (b.behind) add(`${b.behind} to pull`, 'behind');
+    if (!b.detached && !b.upstream && b.commits.length) add(b.remote ? 'branch not pushed yet' : 'only on this computer');
+    else if (b.upstream && !b.ahead && !b.behind) add('level with its remote');
+    if (b.stashes) add(plural(b.stashes, 'stash', 'stashes'));
+    return facts;
+  }
+
+  const branchName = (b) => (b.detached || !b.branch ? 'No branch checked out' : b.branch);
+
+  const STATUS = { M: 'Modified', A: 'Added', D: 'Deleted', R: 'Renamed', U: 'In conflict', '?': 'New, not added to git yet' };
+  const statusName = (s) => STATUS[s] || 'Changed';
+
+  // "+12" and "-3", with a real minus sign. Null counts are unknown, not zero.
+  function delta({ added, removed }) {
+    if (added === null || added === undefined) return [];
+    const out = [];
+    if (added) out.push({ text: `+${added}`, kind: 'plus' });
+    if (removed) out.push({ text: `\u2212${removed}`, kind: 'minus' });
+    return out;
+  }
+
+  // "feat(cart)!: add vouchers" -> its type, scope and the rest. Anything else is all subject.
+  const TYPES = 'feat|fix|docs|test|tests|refactor|perf|style|build|ci|chore|revert|wip';
+  const CONVENTIONAL = new RegExp(`^(${TYPES})(?:\\(([^()]+)\\))?(!)?:\\s+(\\S.*)$`, 'i');
+  function splitSubject(subject) {
+    const m = CONVENTIONAL.exec(subject);
+    if (!m) return { type: '', scope: '', breaking: false, text: subject || 'No message' };
+    return { type: m[1].toLowerCase(), scope: m[2] || '', breaking: Boolean(m[3]), text: m[4] };
+  }
+
+  // Lists ---------------------------------------------------------------------
+  const TAGS = ['FIXME', 'BUG', 'TODO', 'TASK', 'HACK', 'XXX'];
+
+  // The tags there are, with how many of each, most pressing first.
+  function tagCounts(items) {
+    const counts = new Map();
+    for (const { tag } of items) counts.set(tag, (counts.get(tag) || 0) + 1);
+    const rank = (t) => (TAGS.includes(t) ? TAGS.indexOf(t) : TAGS.length);
+    return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => rank(a.tag) - rank(b.tag));
+  }
+
+  // Every word has to be somewhere in the texts, in any order.
+  function matches(query, ...texts) {
+    const all = texts.filter(Boolean).join('\n').toLowerCase();
+    return String(query || '').toLowerCase().split(/\s+/).every((word) => all.includes(word));
+  }
+
+  // The first few of a long list. One or two more are shown rather than hidden behind a button.
+  function firstFew(list, few, all) {
+    return all || list.length <= few + 2 ? list : list.slice(0, few);
+  }
+
+  // What stands in for an empty list, or '' when there is something to list.
+  function emptyText(kind, { total, shown, query, tag }) {
+    if (shown) return '';
+    if (total && query) return `Nothing here matches \u201c${query}\u201d.`;
+    if (total) return `No ${tag} left.`;
+    return { changes: 'Nothing open. Everything is committed.', todos: 'No TODOs left in the code.', commits: 'No commits yet.' }[kind];
+  }
+
+  const allDone = (b) => b.commits.length > 0 && !b.changes.total && !b.todos.total && !b.operation && !b.warnings.length;
+
+  // "4", or "500+" when the count stopped at a cap.
+  const total = ({ total: n, capped }) => `${n}${capped ? '+' : ''}`;
+
   const view = { DAY, plural, age, shortPath, cleanError, splitPath,
-    hash, CLOTHS, cover, thickness, ribbon, shelve, bookFacts, shelfLine };
+    hash, CLOTHS, cover, thickness, ribbon, shelve, bookFacts, shelfLine,
+    stateFacts, branchName, statusName, delta, splitSubject, tagCounts, matches, firstFew, emptyText, allDone, total };
   if (typeof module !== 'undefined' && module.exports) module.exports = view;
   else root.view = view;
 })(typeof window === 'undefined' ? globalThis : window);
