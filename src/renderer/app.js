@@ -122,6 +122,7 @@
     $('demo').hidden = !state.demo;
     document.title = current ? `${current.name}, where-was-i` : 'where-was-i';
     $('search-box').hidden = !state.shelf.length && !current;
+    search.placeholder = current && !absent ? 'File, TODO or commit' : 'Project or branch';
 
     shelf.render(state, { openId: absent ? null : current && current.id, query });
     $('absent').hidden = !absent;
