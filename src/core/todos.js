@@ -1,6 +1,20 @@
+const fs = require('fs');
+const path = require('path');
+const { parseGrep } = require('./parse');
+
 const TAGS = ['TODO', 'FIXME', 'HACK', 'XXX', 'BUG'];
+const MAX_FOUND = 5000;      // more than anyone will read; the count then means "at least"
+const MAX_OUTPUT = 16 << 20; // what git may print before it is stopped
 const MAX_LINE = 500;        // longer lines are generated or minified
 const MAX_TEXT = 200;
+const MAX_ITEMS = 200;
+const MAX_STATS = 2000;      // files asked for their edit time
+
+// Files nobody writes notes to themselves in.
+const SKIPPED = [
+  '*.min.*', '*-min.js', '*.bundle.js', '*.map', '*.snap', '*.svg', '*.lock', '*-lock.json', '*-lock.yaml', '*.lockb',
+  'npm-shrinkwrap.json', 'go.sum', '**/node_modules/**', 'node_modules/**', 'vendor/**',
+].map((pattern) => `:(exclude,glob)${/[/]/.test(pattern) ? pattern : `**/${pattern}`}`);
 
 // How each kind of file writes a comment: `line` marks run to the end of the line, `block` pairs
 // have an end, and `star` means a line may be the middle of a /* block */.
@@ -113,4 +127,78 @@ function readNote(file, line) {
   return null;
 }
 
-module.exports = { readNote, TAGS };
+// { tag: 'TASK', text } for an unticked box in a Markdown list. The boxes in .github are
+// questions for whoever opens an issue or a pull request, not work left undone.
+function readTask(file, line) {
+  if (line.length > MAX_LINE || /^\.github\//i.test(file)) return null;
+  const m = /^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[ \]\s+(\S.*)$/.exec(line);
+  if (!m) return null;
+  const text = m[1]
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')  // links and pictures: their words
+    .replace(/\*\*|__/g, '')
+    .replace(/<!--.*?-->/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text ? { tag: 'TASK', text: clip(text) } : null;
+}
+
+// One `git grep` reads the whole project, new files included and ignored ones left out. The same
+// repo config that is kept from running commands cannot change what is asked: every option is given.
+const GREP = ['grep', '--untracked', '--exclude-standard', '--no-recurse-submodules', '--no-textconv', '--no-color',
+  '--no-column', '--no-heading', '--no-break', '--full-name', '-H', '-I', '-z', '-n'];
+
+// Every note in the project, in no order: { found: [{ tag, text, file, line }], capped }.
+async function findTodos(git, root, { signal, maxFound = MAX_FOUND, maxOutput = MAX_OUTPUT } = {}) {
+  let capped = false;
+  const options = { ok: [1], signal, maxBuffer: maxOutput, onCut: () => { capped = true; } };
+  const [notes, boxes] = await Promise.all([
+    git.run(root, [...GREP, '-w', '-F', ...TAGS.flatMap((tag) => ['-e', tag]), '--', '.', ...SKIPPED], options),
+    git.run(root, [...GREP, '-F', '-e', '[ ]', '--', ':(glob,icase)**/*.md', ':(glob,icase)**/*.markdown', ...SKIPPED], options),
+  ]);
+  const found = [];
+  const collect = (text, read) => {
+    for (const hit of parseGrep(text)) {
+      const note = read(hit.file, hit.text);
+      if (!note) continue;
+      if (found.length >= maxFound) {
+        capped = true;
+        return;
+      }
+      found.push({ ...note, file: hit.file, line: hit.line });
+    }
+  };
+  // Boxes first: there are few of them, and a cap must not drop them all.
+  collect(boxes, readTask);
+  collect(notes, readNote);
+  return { found, capped };
+}
+
+async function editTimes(root, files) {
+  const times = new Map();
+  await Promise.all(files.slice(0, MAX_STATS).map(async (file) => {
+    try {
+      times.set(file, (await fs.promises.lstat(path.join(root, file))).mtimeMs);
+    } catch { /* gone since git looked */ }
+  }));
+  return times;
+}
+
+// The notes as the window shows them: those in files with open changes first, then the file that
+// was edited last. `changed` is the Set of paths with open changes.
+async function orderTodos(root, { found, capped }, changed = new Set()) {
+  const isChanged = (file) => changed.has(file);
+  const files = [...new Set(found.map((t) => t.file))].sort((a, b) => isChanged(b) - isChanged(a));
+  const times = await editTimes(root, files);
+  const sorted = [...found].sort((a, b) => (isChanged(b.file) - isChanged(a.file))
+    || ((times.get(b.file) ?? 0) - (times.get(a.file) ?? 0))
+    || (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line));
+  return {
+    total: found.length,
+    capped,
+    items: sorted.slice(0, MAX_ITEMS).map(({ tag, text, file, line }, i) => ({
+      id: `t${i + 1}`, tag, text, file, line, changed: isChanged(file),
+    })),
+  };
+}
+
+module.exports = { findTodos, orderTodos, readNote, readTask, TAGS };
