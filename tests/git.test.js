@@ -98,8 +98,11 @@ test('on Windows git is looked up on the PATH, never in the project', () => {
 });
 
 test('a git.exe inside the project is not started', { skip: process.platform !== 'win32' }, async () => {
+  // Some shells set this, and it hides the danger.
+  delete process.env.NoDefaultCurrentDirectoryInExePath;
   const dir = path.join(base, 'planted');
   fs.mkdirSync(dir);
   fs.copyFileSync(path.join(process.env.SystemRoot, 'System32', 'whoami.exe'), path.join(dir, 'git.exe'));
+  await assert.rejects(createGit({ bin: 'git' }).run(dir, ['--version']), 'a bare name should have found the planted one');
   assert.match(await createGit().run(dir, ['--version']), /^git version/);
 });
