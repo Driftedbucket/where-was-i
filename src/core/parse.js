@@ -3,7 +3,9 @@ const { redact } = require('./git');
 // Pure parsers for git's machine-readable output. Each takes the text a git command printed.
 
 // The status letter shown for a file: M A D R U ?. Copies count as added, type changes as modified.
+// A file that is gone from the disk is a deleted one, whatever was staged of it before.
 function letterOf(xy) {
+  if (xy[1] === 'D') return 'D';
   const code = xy[0] !== '.' ? xy[0] : xy[1];
   if (code === 'C') return 'A';
   if (code === 'T') return 'M';
@@ -18,7 +20,11 @@ function parseStatus(text) {
     changes: { staged: 0, unstaged: 0, untracked: 0, conflicted: 0, files: [] },
   };
   const { changes } = result;
-  const add = (path, status, staged) => changes.files.push({ path, status, staged });
+  const seen = new Set();
+  const add = (path, status, { staged = false, partly = false } = {}) => {
+    seen.add(path);
+    changes.files.push({ path, status, staged, partly });
+  };
   const records = text.split('\0');
   for (let i = 0; i < records.length; i++) {
     const record = records[i];
@@ -39,14 +45,16 @@ function parseStatus(text) {
       const xy = fields[1];
       if (xy[0] !== '.') changes.staged++;
       if (xy[1] !== '.') changes.unstaged++;
-      add(fields.slice(record[0] === '1' ? 8 : 9).join(' '), letterOf(xy), xy[0] !== '.');
+      add(fields.slice(record[0] === '1' ? 8 : 9).join(' '), letterOf(xy), { staged: xy[0] !== '.', partly: !xy.includes('.') });
       if (record[0] === '2') i++; // skip the original path
     } else if (record[0] === 'u') {
       changes.conflicted++;
-      add(record.split(' ').slice(10).join(' '), 'U', false);
+      add(record.split(' ').slice(10).join(' '), 'U');
     } else if (record[0] === '?') {
+      // After `git rm --cached` git lists a file twice: removed, and new. It is one file.
+      if (seen.has(record.slice(2))) continue;
       changes.untracked++;
-      add(record.slice(2), '?', false);
+      add(record.slice(2), '?');
     }
   }
   return result;

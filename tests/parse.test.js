@@ -22,23 +22,25 @@ test('status: no commits yet, and a detached HEAD', () => {
 test('status: every kind of change, with spaces, newlines and unicode in paths', () => {
   const one = (xy, path) => `1 ${xy} N... 100644 100644 100644 ${H} ${H} ${path}`;
   const r = parseStatus([
-    one('M.', 'a b.js'), one('.M', 'two\nlines.js'), one('MM', 'both.js'), one('.D', 'gone.js'), one('.T', 'link'),
+    one('M.', 'a b.js'), one('.M', 'two\nlines.js'), one('MM', 'both.js'), one('.D', 'gone.js'), one('.T', 'link'), one('MD', 'staged then gone.js'), one('D.', 'kept.js'),
     `2 R. N... 100644 100644 100644 ${H} ${H} R100 new name.js`, 'old name.js',
     `u UU N... 100644 100644 100644 100644 ${H} ${H} ${H} fight me.js`,
-    '? café/menü.txt', '',
+    '? café/menü.txt', '? kept.js', '',
   ].join(Z));
   assert.deepEqual(r.changes.files, [
-    { path: 'a b.js', status: 'M', staged: true },
-    { path: 'two\nlines.js', status: 'M', staged: false },
-    { path: 'both.js', status: 'M', staged: true },
-    { path: 'gone.js', status: 'D', staged: false },
-    { path: 'link', status: 'M', staged: false },
-    { path: 'new name.js', status: 'R', staged: true },
-    { path: 'fight me.js', status: 'U', staged: false },
-    { path: 'café/menü.txt', status: '?', staged: false },
+    { path: 'a b.js', status: 'M', staged: true, partly: false },
+    { path: 'two\nlines.js', status: 'M', staged: false, partly: false },
+    { path: 'both.js', status: 'M', staged: true, partly: true },
+    { path: 'gone.js', status: 'D', staged: false, partly: false },
+    { path: 'link', status: 'M', staged: false, partly: false },
+    { path: 'staged then gone.js', status: 'D', staged: true, partly: true },
+    { path: 'kept.js', status: 'D', staged: true, partly: false },
+    { path: 'new name.js', status: 'R', staged: true, partly: false },
+    { path: 'fight me.js', status: 'U', staged: false, partly: false },
+    { path: 'café/menü.txt', status: '?', staged: false, partly: false },
   ]);
   const { staged, unstaged, untracked, conflicted } = r.changes;
-  assert.deepEqual([staged, unstaged, untracked, conflicted], [3, 4, 1, 1]);
+  assert.deepEqual([staged, unstaged, untracked, conflicted], [5, 5, 1, 1]);
 });
 
 test('numstat: numbers, binary files and renames', () => {
