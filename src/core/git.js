@@ -82,13 +82,13 @@ function createGit({ timeoutMs = 15_000, execFile = childProcess.execFile, bin =
   // `ok` lists exit codes that are answers rather than failures, like 1 from `git config --get`.
   // `onCut` makes too much output, or too little time, an answer as well: it is called, and what git
   // had printed by then is the result.
-  function run(cwd, args, { ok = [], signal, maxBuffer = 64 << 20, onCut } = {}) {
+  function run(cwd, args, { ok = [], signal, timeout = timeoutMs, maxBuffer = 64 << 20, onCut } = {}) {
     return new Promise((resolve, reject) => {
       if (!bin) {
         reject(Object.assign(new Error('git is not installed'), { exitCode: 'ENOENT', stderr: '' }));
         return;
       }
-      const options = { cwd, env: gitEnv(cwd), timeout: timeoutMs, maxBuffer, signal, windowsHide: true, encoding: 'utf8' };
+      const options = { cwd, env: gitEnv(cwd), timeout, maxBuffer, signal, windowsHide: true, encoding: 'utf8' };
       execFile(bin, [...SAFE_CONFIG, ...args], options, (err, stdout, stderr) => {
         if (!err || ok.includes(err.code)) {
           resolve(stdout || '');

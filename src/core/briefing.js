@@ -8,6 +8,7 @@ const { summarise, mostlyIn } = require('./summary');
 
 const MAX_COMMITS = 20;
 const MAX_FILES = 200;
+const SIZES_MS = 5000; // how long the sizes of commits are worth waiting for
 const MAX_STATS = 5000; // files asked for their edit time
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'; // git knows this one without having it
 
@@ -70,15 +71,16 @@ async function readGitDir(git, root, signal) {
 }
 
 async function readCommits(git, root, { signal, warn }) {
-  const log = (...extra) => git.run(root, ['log', '-z', `--max-count=${MAX_COMMITS}`, '--encoding=UTF-8', '--no-show-signature',
-    `--format=${LOG_FORMAT}`, ...extra, 'HEAD', '--'], { signal });
+  const log = (extra, options) => git.run(root, ['log', '-z', `--max-count=${MAX_COMMITS}`, '--encoding=UTF-8', '--no-show-signature',
+    `--format=${LOG_FORMAT}`, ...extra, 'HEAD', '--'], { signal, ...options });
   try {
-    return parseLog(await log('--numstat', '-M', '--no-ext-diff', '--no-textconv'));
+    return parseLog(await log(['--numstat', '-M', '--no-ext-diff', '--no-textconv'], { timeout: SIZES_MS }));
   } catch (err) {
     if (isAbort(err)) throw err;
     if (/does not have any commits yet|bad revision 'HEAD'/.test(err.message)) return [];
-    // A partial clone may lack the old files that the numbers are counted from.
-    const commits = parseLog(await log());
+    // A partial clone may lack the old files that the numbers are counted from, and a commit that
+    // brought in a whole framework takes long to count.
+    const commits = parseLog(await log([]));
     warn('Sizes of commits', err);
     return commits;
   }
