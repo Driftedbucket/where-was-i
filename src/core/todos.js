@@ -1,3 +1,4 @@
+const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { parseGrep } = require('./parse');
@@ -183,6 +184,9 @@ async function editTimes(root, files) {
   return times;
 }
 
+// From what the note is, not from where it stands in the list: the list can change under a click.
+const noteId = (note) => `t${crypto.createHash('sha1').update([note.file, note.line, note.tag, note.text].join('\0')).digest('hex').slice(0, 8)}`;
+
 // The notes as the window shows them: those in files with open changes first, then the file that
 // was edited last. `changed` is the Set of paths with open changes.
 async function orderTodos(root, { found, capped }, changed = new Set()) {
@@ -195,8 +199,8 @@ async function orderTodos(root, { found, capped }, changed = new Set()) {
   return {
     total: found.length,
     capped,
-    items: sorted.slice(0, MAX_ITEMS).map(({ tag, text, file, line }, i) => ({
-      id: `t${i + 1}`, tag, text, file, line, changed: isChanged(file),
+    items: sorted.slice(0, MAX_ITEMS).map((note) => ({
+      id: noteId(note), tag: note.tag, text: note.text, file: note.file, line: note.line, changed: isChanged(note.file),
     })),
   };
 }

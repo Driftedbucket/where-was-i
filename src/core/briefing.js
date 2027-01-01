@@ -13,6 +13,7 @@ const SIZES_MS = 5000; // how long the sizes of commits are worth waiting for
 const MAX_STATS = 5000; // files asked for their edit time
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'; // git knows this one without having it
 
+const hash8 = (text) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 8);
 const idOf = (root) => crypto.createHash('sha1').update(root).digest('hex').slice(0, 12);
 
 // `git status` and `git diff` run a filter driver's clean or process command on files whose stat data
@@ -131,10 +132,14 @@ async function toChanges(root, { files, ...counts }, sizes) {
   return {
     ...counts,
     total: files.length,
-    files: dated.slice(0, MAX_FILES).map(({ path: file, status, staged, modified }, i) => ({
-      id: `c${i + 1}`, path: file, status, staged,
-      added: sizes.get(file)?.added ?? null, removed: sizes.get(file)?.removed ?? null, modified,
-    })),
+    files: dated.slice(0, MAX_FILES).map(({ path: file, status, staged, partly, modified }) => {
+      // In a conflict git's own marks are in the file, and would be counted too.
+      const size = status === 'U' ? null : sizes.get(file);
+      return {
+        id: `c${hash8(file)}`, path: file, status, staged, partly,
+        added: size?.added ?? null, removed: size?.removed ?? null, modified,
+      };
+    }),
   };
 }
 

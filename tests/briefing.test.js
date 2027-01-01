@@ -50,17 +50,19 @@ test('a project with everything in it', async () => {
 
   const { files, ...counts } = b.changes;
   assert.deepEqual(counts, { staged: 1, unstaged: 3, untracked: 1, conflicted: 0, total: 5 });
-  assert.deepEqual(files.map((f) => [f.id, f.path, f.status, f.staged, f.added, f.removed]), [
-    ['c1', 'src/cart/index.js', 'M', false, 2, 1],
-    ['c2', 'src/cart/new café.js', 'R', true, 0, 0],
-    ['c3', 'logo.png', 'M', false, null, null],
-    ['c4', 'notes/a b.txt', '?', false, null, null],
-    ['c5', 'README.md', 'D', false, 0, 1],
+  assert.deepEqual(files.map((f) => [f.path, f.status, f.staged, f.added, f.removed]), [
+    ['src/cart/index.js', 'M', false, 2, 1],
+    ['src/cart/new café.js', 'R', true, 0, 0],
+    ['logo.png', 'M', false, null, null],
+    ['notes/a b.txt', '?', false, null, null],
+    ['README.md', 'D', false, 0, 1],
   ]);
+  for (const f of files) assert.match(f.id, /^c[0-9a-f]{8}$/);
   assert.ok(Math.abs(files[0].modified - edited) < 2000);
   assert.equal(files[4].modified, null);
   assert.equal(b.lastTouched, files[0].modified);
-  assert.deepEqual(b.todos, { total: 1, capped: false, items: [{ id: 't1', tag: 'TODO', text: 'tax', file: 'src/cart/index.js', line: 2, changed: true }] });
+  const { id } = b.todos.items[0];
+  assert.deepEqual(b.todos, { total: 1, capped: false, items: [{ id, tag: 'TODO', text: 'tax', file: 'src/cart/index.js', line: 2, changed: true }] });
   assert.match(b.summary, /^You were last here .*Your last commit, .*was “A cart”, mostly in src\/cart\..*you last edited src\/cart\/index\.js\./);
 });
 
@@ -104,7 +106,8 @@ test('a merge left half done, and the merge commit after it', async () => {
   fails(() => git(dir, ['merge', 'side']));
   const b = await readBriefing(dir, { now: NOW });
   assert.deepEqual([b.operation, b.changes.conflicted, b.changes.staged, b.changes.total], ['merge', 1, 1, 2]);
-  assert.equal(b.changes.files.find((f) => f.path === 'a.js').status, 'U');
+  const fight = b.changes.files.find((f) => f.path === 'a.js');
+  assert.deepEqual([fight.status, fight.added, fight.removed], ['U', null, null]);
   assert.match(b.summary, /A merge is half done, with a\.js still in conflict\./);
 
   write(dir, 'a.js', 'both\n');
@@ -151,6 +154,22 @@ test('the first commit of a shallow clone is not said to have written everything
   git(base, ['clone', '-q', '--depth=1', `file://${dir.replace(/\\/g, '/').replace(/^([^/])/, '/$1')}`, clone]);
   const b = await readBriefing(clone);
   assert.deepEqual(b.commits.map((c) => [c.subject, c.files, c.area]), [['two', 0, null]]);
+});
+
+test('files that are half staged, staged and gone, or no longer tracked', async () => {
+  const dir = makeRepo('halves');
+  commit(dir, 'one', { 'half.js': 'x\n', 'gone.js': 'x\n', 'kept.js': 'x\n' });
+  write(dir, 'half.js', 'y\n');
+  write(dir, 'gone.js', 'y\n');
+  git(dir, ['add', '.']);
+  write(dir, 'half.js', 'z\nz\n');
+  fs.rmSync(path.join(dir, 'gone.js'));
+  git(dir, ['rm', '-q', '--cached', 'kept.js']);
+  const { files, ...counts } = (await readBriefing(dir)).changes;
+  assert.deepEqual(counts, { staged: 3, unstaged: 2, untracked: 0, conflicted: 0, total: 3 });
+  assert.deepEqual(files.map((f) => [f.path, f.status, f.staged, f.partly, f.modified === null]), [
+    ['half.js', 'M', true, true, false], ['gone.js', 'D', true, true, true], ['kept.js', 'D', true, false, true],
+  ]);
 });
 
 test('at most 20 commits and 200 files are listed, and all files are counted', async () => {

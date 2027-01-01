@@ -127,10 +127,14 @@ test('changed files come first, then the file edited last, each in line order', 
   const found = [todo('old.js', 1), todo('new.js', 9), todo('new.js', 2), todo('changed.js', 1), todo('gone.js', 1)];
   const { total, items } = await orderTodos(dir, { found, capped: false }, new Set(['changed.js']));
   assert.equal(total, 5);
-  assert.deepEqual(items.map((t) => [t.id, t.file, t.line, t.changed]), [
-    ['t1', 'changed.js', 1, true], ['t2', 'new.js', 2, false], ['t3', 'new.js', 9, false],
-    ['t4', 'old.js', 1, false], ['t5', 'gone.js', 1, false],
+  assert.deepEqual(items.map((t) => [t.file, t.line, t.changed]), [
+    ['changed.js', 1, true], ['new.js', 2, false], ['new.js', 9, false], ['old.js', 1, false], ['gone.js', 1, false],
   ]);
+  // An id belongs to the note, wherever it is in the list.
+  assert.equal(new Set(items.map((t) => t.id)).size, 5);
+  const [alone] = (await orderTodos(dir, { found: [found[0]], capped: false })).items;
+  assert.match(alone.id, /^t[0-9a-f]{8}$/);
+  assert.equal(alone.id, items.find((t) => t.file === 'old.js').id);
   assert.equal(fs.existsSync(path.join(dir, 'gone.js')), false);
 });
 
