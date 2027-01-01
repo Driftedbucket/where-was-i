@@ -42,10 +42,11 @@ away. Check one and many: "1 files" is a bug.
 The README picture comes from demo mode, never from a real project, which would show your own work:
 
 ```sh
-WHERE_WAS_I_SHOT_DELAY=6000 npx electron . --demo --screenshot=docs/book.png
+WHERE_WAS_I_SCRIPT="whereWasI.getState().then((s) => whereWasI.openBook(s.shelf.find((b) => b.name === 'shop').id))" \
+  WHERE_WAS_I_SHOT_DELAY=6000 npx electron . --demo --screenshot=docs/book.png
 ```
 
-`WHERE_WAS_I_SCRIPT` runs JavaScript in the page halfway through the delay, for example to open a book.
+`WHERE_WAS_I_SCRIPT` runs JavaScript in the page halfway through the delay; here it opens a book.
 
 ## Icons
 
