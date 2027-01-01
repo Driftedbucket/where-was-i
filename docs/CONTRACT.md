@@ -48,9 +48,12 @@ These outrank every feature.
   branch: 'feat/cart' | null,  // null when detached
   detached: false,
   upstream: 'origin/feat/cart' | null,
-  ahead: 2, behind: 0,         // against the upstream as last fetched
+  upstreamState: 'remote',     // 'remote' | 'local' (it tracks another local branch) | 'gone' (set, but there
+                               // is no such branch) | null (none set). Only 'remote' can mean pushed.
+  ahead: 2, behind: 0,         // against the upstream as last fetched; null when it is gone or not set
+  identity: true,              // false when git has no user.email here, so nobody can say what is yours
   stashes: 1,
-  operation: null,             // 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'bisect' left half done
+  operation: null,             // 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'bisect' | 'am' left half done
   commits: [{                  // newest first on HEAD, at most 20; [] in a repo without commits
     hash, short, subject,
     author: 'Me', mine: true,  // mine: author email is this repo's user.email
@@ -62,10 +65,11 @@ These outrank every feature.
     staged: 1, unstaged: 3, untracked: 1, conflicted: 0,
     total: 4,                  // distinct files
     files: [{                  // most recently edited first, at most 200
-      id: 'c1', path: 'src/cart.js',       // relative, forward slashes
+      id: 'c3f9a1b20', path: 'src/cart.js',   // from the path, so an old id never means another file
       status: 'M',             // M A D R U ?
       staged: true,            // some of it is staged
-      added: 12, removed: 3,   // against HEAD; null when binary, untracked or unknown
+      partly: false,           // staged, and edited again since
+      added: 12, removed: 3,   // against HEAD; null when binary, untracked, in conflict or unknown
       modified: 1734567890000 | null,      // mtime, null when deleted
     }],
   },
@@ -73,14 +77,14 @@ These outrank every feature.
     total: 31,                 // up to the scan's own cap
     capped: false,             // true when the cap was hit: total means "at least"
     items: [{                  // in changed files first, then newest-edited file, at most 200
-      id: 't1',
+      id: 't81c0de77',         // from file, line and text, for the same reason
       tag: 'TODO',             // 'TODO' | 'FIXME' | 'HACK' | 'XXX' | 'BUG' | 'TASK' (an unticked `- [ ]`)
       text: 'apply the voucher before tax',   // no comment marks, at most 200 characters
       file: 'src/cart.js', line: 88,
       changed: true,           // the file has open changes
     }],
   },
-  lastTouched: 1734567890000 | null,   // newest of: last own commit, newest edited changed file
+  lastTouched: 1734567890000 | null,   // newest of: when you last committed (commit date), newest edited changed file
   summary: 'You were last here ...',   // one paragraph, plain text, no markup
   warnings: ['TODOs could not be read: ...'],   // parts that failed; the rest is still shown
   readAt: 1734567890000,
@@ -128,7 +132,7 @@ The shelf lives in `userData/shelf.json`.
 {
   shelf: [Book],               // last opened first, at most 24
   current: Briefing | null,    // null: no project open, the shelf is all there is
-  loading: { name: 'shop' } | null,
+  loading: { name: 'shop', again: false } | null,   // again: the open project is being re-read
   error: null | 'shop is not a git project yet.',
   demo: false, platform: 'win32', home: 'C:\\Users\\me',
 }
