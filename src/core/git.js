@@ -7,7 +7,9 @@ const childProcess = require('child_process');
 const SAFE_CONFIG = [
   'core.quotepath=off',
   'core.fsmonitor=false',          // a command that `git status` would run
-  'core.hooksPath=/dev/null',      // post-index-change could run when the index is refreshed
+  // post-index-change could run when the index is refreshed. This is a file, so no hook can be in it,
+  // and a full path, so nobody can take it for a folder in the project.
+  `core.hooksPath=${process.execPath}`,
   'core.pager=cat',
   'diff.autoRefreshIndex=false',  // `git diff` writes the index even with optional locks off
   'color.ui=false',
@@ -21,7 +23,8 @@ const SAFE_CONFIG = [
 // Variables that would point git at some other repo than the folder it is run in, or change what
 // the arguments mean.
 const INHERITED = [
-  'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_COMMON_DIR', 'GIT_NAMESPACE', 'GIT_PREFIX',
+  'GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_COMMON_DIR', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+  'GIT_NAMESPACE', 'GIT_PREFIX',
   'GIT_LITERAL_PATHSPECS', 'GIT_GLOB_PATHSPECS', 'GIT_NOGLOB_PATHSPECS', 'GIT_ICASE_PATHSPECS',
   'GIT_EXTERNAL_DIFF', 'GIT_DIFF_OPTS',
 ];

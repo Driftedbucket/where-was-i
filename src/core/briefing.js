@@ -2,6 +2,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { createGit, isAbort } = require('./git');
+const { refuseShares } = require('./guard');
 const { parseStatus, parseNumstat, parseLog, parseScopedConfig, cleanRemote, LOG_FORMAT } = require('./parse');
 const { findTodos, orderTodos } = require('./todos');
 const { summarise, mostlyIn } = require('./summary');
@@ -12,24 +13,22 @@ const SIZES_MS = 5000; // how long the sizes of commits are worth waiting for
 const MAX_STATS = 5000; // files asked for their edit time
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'; // git knows this one without having it
 
+const hash8 = (text) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 8);
 const idOf = (root) => crypto.createHash('sha1').update(root).digest('hex').slice(0, 12);
 
 // `git status` and `git diff` run a filter driver's clean or process command on files whose stat data
-// changed. The driver is named in .gitattributes and its command in config, so a repo handed to you
-// with its own .git could run anything just by being opened. Drivers from your own config (system,
-// global, or -c on the command line, like git-lfs) are yours; any driver the repo's own config
-// defines or overrides is switched off.
-const CONFIG_KEYS = '^(remote\\..*\\.url|user\\.email|author\\.email|filter\\..*\\.(clean|process))$';
-const TRUSTED_SCOPES = new Set(['system', 'global', 'command']);
+// changed. All drivers are switched off, your own too: git-lfs is set up in your config, but takes
+// commands (lfs.extension.*) from the repo's, and it writes to .git.
+const CONFIG_KEYS = '^(remote\\..*\\.url|user\\.email|author\\.email|branch\\..*\\.remote|filter\\..*\\.(clean|process))$';
 
 function filterGuard(entries) {
   const drivers = new Set();
-  for (const { scope, key } of entries) {
+  for (const { key } of entries) {
     const m = /^filter\.([\s\S]*)\.(clean|process)$/.exec(key);
-    if (m && !TRUSTED_SCOPES.has(scope)) drivers.add(m[1]);
+    if (m) drivers.add(m[1]);
   }
   // `-c` ends the key at the first `=`, so a driver with one in its name cannot be switched off.
-  if ([...drivers].some((d) => d.includes('='))) throw new Error('its config names a filter that cannot be switched off');
+  if ([...drivers].some((d) => d.includes('='))) throw new Error('the config names a filter that cannot be switched off');
   return [...drivers].flatMap((d) => ['-c', `filter.${d}.clean=`, '-c', `filter.${d}.process=`, '-c', `filter.${d}.required=false`]);
 }
 
@@ -45,13 +44,43 @@ function emailOf(entries) {
   return last('author.email') || last('user.email') || null;
 }
 
+// Whether the upstream can have your commits at all. `.` is this repo: the branch tracks another
+// local one. Without numbers there is no such branch, be it deleted or never pushed.
+function upstreamStateOf({ branch, upstream, ahead }, entries) {
+  if (!upstream) return null;
+  if (ahead === null) return 'gone';
+  const remote = entries.findLast((e) => e.key === `branch.${branch}.remote`)?.value;
+  return remote === '.' ? 'local' : 'remote';
+}
+
+// When you last committed: a rebase, an amend or a cherry-pick keeps the old author date. A commit of
+// yours that somebody else put in place, as GitHub does on a merge, tells only when you wrote it.
+function lastCommitted(log, me) {
+  const mine = (email) => me !== null && email.toLowerCase() === me;
+  return log.map((c) => (mine(c.committer) ? c.committed : mine(c.email) ? c.date : 0)).reduce((a, b) => Math.max(a, b), 0) || null;
+}
+
 // Files git keeps while something is half done. A rebase comes first: it can have a cherry-pick or
 // a merge of its own going on. In a linked worktree all of them are in its own git folder.
 const OPERATIONS = [
   ['rebase-merge', 'rebase'], ['rebase-apply/rebasing', 'rebase'], ['MERGE_HEAD', 'merge'],
-  ['CHERRY_PICK_HEAD', 'cherry-pick'], ['REVERT_HEAD', 'revert'], ['BISECT_LOG', 'bisect'],
+  ['rebase-apply/applying', 'am'], ['CHERRY_PICK_HEAD', 'cherry-pick'], ['REVERT_HEAD', 'revert'], ['BISECT_LOG', 'bisect'],
 ];
-const operationIn = (gitDir) => OPERATIONS.find(([file]) => fs.existsSync(path.join(gitDir, file)))?.[1] ?? null;
+
+function operationIn(gitDir) {
+  const [, operation] = OPERATIONS.find(([file]) => fs.existsSync(path.join(gitDir, file))) || [];
+  return operation ?? sequenceIn(gitDir);
+}
+
+// Between two commits of a longer cherry-pick or revert only the list of what is left tells.
+function sequenceIn(gitDir) {
+  try {
+    const [, step] = /^(pick|revert)\b/m.exec(fs.readFileSync(path.join(gitDir, 'sequencer', 'todo'), 'utf8')) || [];
+    return { pick: 'cherry-pick', revert: 'revert' }[step] ?? null;
+  } catch {
+    return null;
+  }
+}
 
 // The commits at which a shallow clone stops. Their parents are missing, so git shows each as if it
 // had written the whole project.
@@ -101,7 +130,7 @@ function toCommit({ files, email, ...commit }, { me, shallow }) {
 // one by running git status there, under the submodule's own config, which the guard has not seen.
 async function readStatus(git, root, guard, signal) {
   return parseStatus(await git.run(root, [...guard, 'status', '--porcelain=v2', '--branch', '--show-stash', '-z',
-    '--untracked-files=all', '--ignore-submodules=dirty', '--find-renames'], { signal }));
+    '--ahead-behind', '--untracked-files=all', '--ignore-submodules=dirty', '--find-renames'], { signal }));
 }
 
 async function readSizes(git, root, guard, signal) {
@@ -133,10 +162,14 @@ async function toChanges(root, { files, ...counts }, sizes) {
   return {
     ...counts,
     total: files.length,
-    files: dated.slice(0, MAX_FILES).map(({ path: file, status, staged, modified }, i) => ({
-      id: `c${i + 1}`, path: file, status, staged,
-      added: sizes.get(file)?.added ?? null, removed: sizes.get(file)?.removed ?? null, modified,
-    })),
+    files: dated.slice(0, MAX_FILES).map(({ path: file, status, staged, partly, modified }) => {
+      // In a conflict git's own marks are in the file, and would be counted too.
+      const size = status === 'U' ? null : sizes.get(file);
+      return {
+        id: `c${hash8(file)}`, path: file, status, staged, partly,
+        added: size?.added ?? null, removed: size?.removed ?? null, modified,
+      };
+    }),
   };
 }
 
@@ -144,6 +177,7 @@ async function toChanges(root, { files, ...counts }, sizes) {
 // Throws when git is missing or the folder is no repo; any smaller failure becomes a warning.
 async function readBriefing(root, { now = Date.now(), signal, git = createGit() } = {}) {
   signal?.throwIfAborted();
+  refuseShares(root);
   const warnings = [];
   const warn = (part, err) => warnings.push(`${part} could not be read: ${err.message}`);
   // Each part is caught on its own. The names are ones summary.js looks for.
@@ -175,7 +209,7 @@ async function readBriefing(root, { now = Date.now(), signal, git = createGit() 
   ]);
   signal?.throwIfAborted();
 
-  const touched = [commits.find((c) => c.mine)?.date, changes.files[0]?.modified].filter((ms) => ms != null);
+  const touched = [lastCommitted(log, me), changes.files[0]?.modified].filter((ms) => ms != null);
   const briefing = {
     id: idOf(root),
     root,
@@ -184,8 +218,10 @@ async function readBriefing(root, { now = Date.now(), signal, git = createGit() 
     branch: status.branch,
     detached: status.detached,
     upstream: status.upstream,
+    upstreamState: upstreamStateOf(status, entries),
     ahead: status.ahead,
     behind: status.behind,
+    identity: me !== null,
     stashes: status.stashes,
     operation: place.operation,
     commits,

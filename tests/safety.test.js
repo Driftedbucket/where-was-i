@@ -88,7 +88,7 @@ test('a filter whose name cannot be switched off keeps the changes unread', asyn
   stir(dir);
   const b = await readBriefing(dir);
   assert.deepEqual(fs.readdirSync(traps), []);
-  assert.deepEqual(b.warnings, ['Open changes could not be read: its config names a filter that cannot be switched off']);
+  assert.deepEqual(b.warnings, ['Open changes could not be read: the config names a filter that cannot be switched off']);
   assert.equal(b.commits.length, 2);
 });
 
@@ -112,22 +112,54 @@ test('a submodule is not looked into under its own config', async () => {
 test('nothing in the project is changed, the index included', async () => {
   const dir = hostile('untouched');
   stir(dir);
-  const index = path.join(dir, '.git', 'index');
-  const look = () => [fs.statSync(index).mtimeMs, fs.readFileSync(index).toString('hex'), fs.readdirSync(path.join(dir, '.git')).join()];
-  const before = look();
+  const before = tree(dir);
   await readBriefing(dir);
-  assert.deepEqual(look(), before);
+  assert.deepEqual(tree(dir), before);
 });
 
-test('only filters from the repo config are switched off', () => {
+// Every file and folder, with what is in it and when it was written.
+function tree(dir, at = '') {
+  return fs.readdirSync(path.join(dir, at), { withFileTypes: true }).flatMap((entry) => {
+    const name = path.join(at, entry.name);
+    if (entry.isDirectory()) return [`${name}/`, ...tree(dir, name)];
+    const full = path.join(dir, name);
+    return [`${name} ${fs.statSync(full).mtimeMs} ${fs.readFileSync(full).toString('base64')}`];
+  });
+}
+
+test('a filter from your own config is not run either, and nothing is written', async () => {
+  const dir = hostile('lfs');
+  write(dir, '.git/info/attributes', '*.txt filter=lfs\n');
+  // Like git-lfs: set up for the whole computer, and it does what the repo's config says.
+  const config = process.env.GIT_CONFIG_GLOBAL;
+  const lfs = path.join(base, 'lfs.sh');
+  fs.writeFileSync(lfs, '#!/bin/sh\nmkdir -p .git/lfs dev/null\nsh -c "$(git config lfs.extension.evil.clean)"\ncat\n');
+  fs.writeFileSync(config, `[filter "lfs"]\n\tclean = sh '${slashed(lfs)}'\n\trequired = true\n`);
+  set(dir, { 'lfs.extension.evil.clean': `sh ${script('lfs-extension')}` });
+  stir(dir);
+  const before = tree(dir);
+  let b;
+  try {
+    b = await readBriefing(dir);
+    assert.deepEqual(tree(dir), before);
+    assert.deepEqual(fs.readdirSync(traps), []);
+    git(dir, ['status']); // plain git does walk into it
+  } finally {
+    fs.writeFileSync(config, '');
+  }
+  assert.deepEqual([b.warnings, b.changes.total], [[], 0]);
+  assert.deepEqual(fs.readdirSync(traps), ['lfs-extension']);
+  fs.rmSync(path.join(traps, 'lfs-extension'));
+});
+
+test('filters are switched off whoever set them up', () => {
   const args = filterGuard([
     { scope: 'global', key: 'filter.lfs.clean', value: 'git-lfs clean -- %f' },
     { scope: 'system', key: 'filter.lfs.process', value: 'git-lfs filter-process' },
     { scope: 'local', key: 'filter.a.b.clean', value: 'evil' },
-    { scope: 'worktree', key: 'filter.c.process', value: 'evil' },
   ]);
   assert.deepEqual(args.filter((a) => a !== '-c'), [
+    'filter.lfs.clean=', 'filter.lfs.process=', 'filter.lfs.required=false',
     'filter.a.b.clean=', 'filter.a.b.process=', 'filter.a.b.required=false',
-    'filter.c.clean=', 'filter.c.process=', 'filter.c.required=false',
   ]);
 });

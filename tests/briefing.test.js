@@ -9,6 +9,7 @@ const { readBriefing, idOf } = require('../src/core/briefing');
 
 const DAY = 86_400_000;
 const NOW = Date.now();
+const set = (dir, key, value) => git(dir, ['config', key, value]);
 const fails = (fn) => assert.throws(fn); // a git command that stops with a conflict
 
 test('a project with everything in it', async () => {
@@ -36,7 +37,8 @@ test('a project with everything in it', async () => {
   assert.deepEqual([b.id, b.root, b.name, b.readAt], [idOf(dir), dir, 'shop', NOW]);
   assert.match(b.id, /^[0-9a-f]{12}$/);
   assert.ok(b.remote.endsWith('shop-remote.git'), b.remote);
-  assert.deepEqual([b.branch, b.detached, b.upstream, b.ahead, b.behind, b.stashes, b.operation], ['main', false, 'origin/main', 1, 0, 1, null]);
+  assert.deepEqual([b.branch, b.detached, b.upstream, b.upstreamState, b.ahead, b.behind, b.identity, b.stashes, b.operation],
+    ['main', false, 'origin/main', 'remote', 1, 0, true, 1, null]);
 
   const [mine, anas] = b.commits;
   assert.equal(b.commits.length, 2);
@@ -50,17 +52,19 @@ test('a project with everything in it', async () => {
 
   const { files, ...counts } = b.changes;
   assert.deepEqual(counts, { staged: 1, unstaged: 3, untracked: 1, conflicted: 0, total: 5 });
-  assert.deepEqual(files.map((f) => [f.id, f.path, f.status, f.staged, f.added, f.removed]), [
-    ['c1', 'src/cart/index.js', 'M', false, 2, 1],
-    ['c2', 'src/cart/new café.js', 'R', true, 0, 0],
-    ['c3', 'logo.png', 'M', false, null, null],
-    ['c4', 'notes/a b.txt', '?', false, null, null],
-    ['c5', 'README.md', 'D', false, 0, 1],
+  assert.deepEqual(files.map((f) => [f.path, f.status, f.staged, f.added, f.removed]), [
+    ['src/cart/index.js', 'M', false, 2, 1],
+    ['src/cart/new café.js', 'R', true, 0, 0],
+    ['logo.png', 'M', false, null, null],
+    ['notes/a b.txt', '?', false, null, null],
+    ['README.md', 'D', false, 0, 1],
   ]);
+  for (const f of files) assert.match(f.id, /^c[0-9a-f]{8}$/);
   assert.ok(Math.abs(files[0].modified - edited) < 2000);
   assert.equal(files[4].modified, null);
   assert.equal(b.lastTouched, files[0].modified);
-  assert.deepEqual(b.todos, { total: 1, capped: false, items: [{ id: 't1', tag: 'TODO', text: 'tax', file: 'src/cart/index.js', line: 2, changed: true }] });
+  const { id } = b.todos.items[0];
+  assert.deepEqual(b.todos, { total: 1, capped: false, items: [{ id, tag: 'TODO', text: 'tax', file: 'src/cart/index.js', line: 2, changed: true }] });
   assert.match(b.summary, /^You were last here .*Your last commit, .*was “A cart”, mostly in src\/cart\..*you last edited src\/cart\/index\.js\./);
 });
 
@@ -91,7 +95,7 @@ test('a detached HEAD, and no address to tell whose commits they are', async () 
   const config = path.join(dir, '.git', 'config');
   fs.writeFileSync(config, fs.readFileSync(config, 'utf8').replace(/\[user\][^[]*/, ''));
   const b = await readBriefing(dir, { now: NOW });
-  assert.deepEqual([b.branch, b.detached, b.commits[0].mine, b.lastTouched], [null, true, false, null]);
+  assert.deepEqual([b.branch, b.detached, b.commits[0].mine, b.identity, b.lastTouched], [null, true, false, false, null]);
 });
 
 test('a merge left half done, and the merge commit after it', async () => {
@@ -104,7 +108,8 @@ test('a merge left half done, and the merge commit after it', async () => {
   fails(() => git(dir, ['merge', 'side']));
   const b = await readBriefing(dir, { now: NOW });
   assert.deepEqual([b.operation, b.changes.conflicted, b.changes.staged, b.changes.total], ['merge', 1, 1, 2]);
-  assert.equal(b.changes.files.find((f) => f.path === 'a.js').status, 'U');
+  const fight = b.changes.files.find((f) => f.path === 'a.js');
+  assert.deepEqual([fight.status, fight.added, fight.removed], ['U', null, null]);
   assert.match(b.summary, /A merge is half done, with a\.js still in conflict\./);
 
   write(dir, 'a.js', 'both\n');
@@ -139,6 +144,16 @@ test('a cherry-pick and a bisect', async () => {
   fails(() => git(dir, ['cherry-pick', 'main']));
   assert.equal((await readBriefing(dir)).operation, 'cherry-pick');
   git(dir, ['cherry-pick', '--abort']);
+  // Solved and committed by hand, with one more to go.
+  commit(dir, 'later', { 'z.js': 'z\n' });
+  commit(dir, 'last', { 'y.js': 'y\n' });
+  git(dir, ['switch', '-q', '-c', 'third', 'side']);
+  fails(() => git(dir, ['cherry-pick', 'main', 'side']));
+  write(dir, 'a.js', 'both\n');
+  git(dir, ['commit', '-q', '-a', '-m', 'solved']);
+  assert.equal(fs.existsSync(path.join(dir, '.git', 'CHERRY_PICK_HEAD')), false);
+  assert.equal((await readBriefing(dir)).operation, 'cherry-pick');
+  git(dir, ['cherry-pick', '--quit']);
   git(dir, ['bisect', 'start']);
   assert.equal((await readBriefing(dir)).operation, 'bisect');
 });
@@ -151,6 +166,68 @@ test('the first commit of a shallow clone is not said to have written everything
   git(base, ['clone', '-q', '--depth=1', `file://${dir.replace(/\\/g, '/').replace(/^([^/])/, '/$1')}`, clone]);
   const b = await readBriefing(clone);
   assert.deepEqual(b.commits.map((c) => [c.subject, c.files, c.area]), [['two', 0, null]]);
+});
+
+test('patches that stopped half way', async () => {
+  const dir = makeRepo('patches');
+  commit(dir, 'base', { 'a.js': 'a\n' });
+  write(dir, '.git/x.patch', 'From: Ana <ana@example.com>\nSubject: [PATCH] no fit\n\n---\ndiff --git a/a.js b/a.js\n--- a/a.js\n+++ b/a.js\n@@ -1 +1 @@\n-z\n+y\n');
+  fails(() => git(dir, ['am', '.git/x.patch']));
+  const b = await readBriefing(dir);
+  assert.equal(b.operation, 'am');
+});
+
+test('an upstream that is lost, local, or of another name', async () => {
+  const remote = path.join(base, 'up.git');
+  git(base, ['init', '-q', '--bare', remote]);
+  const dir = makeRepo('up');
+  commit(dir, 'one', { 'a.js': 'x\n' });
+  git(dir, ['remote', 'add', 'origin', remote]);
+  const look = async () => {
+    const b = await readBriefing(dir);
+    return [b.upstream, b.upstreamState, b.ahead, b.behind, /pushed/.test(b.summary)];
+  };
+  assert.deepEqual(await look(), [null, null, null, null, false]);
+  // As after cloning an empty remote: it is set up, and nothing was ever pushed.
+  set(dir, 'branch.main.remote', 'origin');
+  set(dir, 'branch.main.merge', 'refs/heads/main');
+  assert.deepEqual(await look(), ['origin/main', 'gone', null, null, false]);
+  git(dir, ['push', '-q', 'origin', 'main']);
+  set(dir, 'status.aheadBehind', 'false');
+  assert.deepEqual(await look(), ['origin/main', 'remote', 0, 0, true]);
+  git(dir, ['switch', '-q', '-c', 'feat', '--track', 'main']);
+  commit(dir, 'two');
+  assert.deepEqual(await look(), ['main', 'local', 1, 0, false]);
+});
+
+test('a commit that was made again counts from when that was', async () => {
+  const old = Math.floor((NOW - 90 * DAY) / 1000) * 1000;
+  const at = Math.floor((NOW - 2 * DAY) / 1000) * 1000;
+  const dir = makeRepo('again');
+  git(dir, ['commit', '-q', '--allow-empty', '--date', new Date(old).toISOString(), '-m', 'rebased'], { date: at });
+  // --date wins over the environment for the author, and leaves the commit date alone.
+  const b = await readBriefing(dir);
+  assert.deepEqual([b.commits[0].date, b.lastTouched], [old, at]);
+  // Yours, but put in place by somebody else: that says nothing about where you were.
+  const merged = makeRepo('merged');
+  git(merged, ['-c', 'user.email=bot@example.com', 'commit', '-q', '--allow-empty', '--author', 'Me <me@example.com>', '--date', new Date(old).toISOString(), '-m', 'x']);
+  assert.equal((await readBriefing(merged)).lastTouched, old);
+});
+
+test('files that are half staged, staged and gone, or no longer tracked', async () => {
+  const dir = makeRepo('halves');
+  commit(dir, 'one', { 'half.js': 'x\n', 'gone.js': 'x\n', 'kept.js': 'x\n' });
+  write(dir, 'half.js', 'y\n');
+  write(dir, 'gone.js', 'y\n');
+  git(dir, ['add', '.']);
+  write(dir, 'half.js', 'z\nz\n');
+  fs.rmSync(path.join(dir, 'gone.js'));
+  git(dir, ['rm', '-q', '--cached', 'kept.js']);
+  const { files, ...counts } = (await readBriefing(dir)).changes;
+  assert.deepEqual(counts, { staged: 3, unstaged: 2, untracked: 0, conflicted: 0, total: 3 });
+  assert.deepEqual(files.map((f) => [f.path, f.status, f.staged, f.partly, f.modified === null]), [
+    ['half.js', 'M', true, true, false], ['gone.js', 'D', true, true, true], ['kept.js', 'D', true, false, true],
+  ]);
 });
 
 test('at most 20 commits and 200 files are listed, and all files are counted', async () => {

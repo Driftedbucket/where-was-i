@@ -188,6 +188,11 @@ function whereSentences(b, now) {
   }
   if (empty) return [`${b.name} ${branch ? `is on ${branch} and ` : ''}has no commits yet.`];
   if (!b.commits.length) return [branch ? `You are on ${branch}.` : ''];
+  // Git has no address for you here, so nobody can say whose the commits are.
+  if (b.identity === false) {
+    return [branch ? `You are on ${branch}.` : 'You have no branch checked out.',
+      unread(b, 'The config') ? '' : 'Git has no email address for you here, so there is no telling which commits are yours.'];
+  }
   const place = branch ? ` on ${branch}` : '';
   // The list stops at 20. A shorter one is all there is.
   const which = b.commits.length < 20 ? 'None of the commits' : `None of the last ${b.commits.length} commits`;
@@ -204,8 +209,9 @@ function operationSentence(b) {
   }
   if (b.operation === 'bisect') return 'A bisect is still going on.';
   const rest = conflicted ? `, with ${only || plural(conflicted, 'file')} still in conflict`
-    : unread(b, 'Open changes') ? '' : ', with no conflicts left to solve';
-  return `A ${b.operation} is half done${rest}.`;
+    // A patch that did not fit leaves no conflict behind, and is still not applied.
+    : unread(b, 'Open changes') || b.operation === 'am' ? '' : ', with no conflicts left to solve';
+  return `${b.operation === 'am' ? 'A series of patches (git am) is half applied' : `A ${b.operation} is half done`}${rest}.`;
 }
 
 function peopleOf(commits) {
@@ -220,13 +226,14 @@ function commitSentence(b, now) {
   if (!work.length) {
     const [last] = b.commits;
     const day = dayOf(last.date, now);
-    return `${b.commits.length === 1 && b.lastTouched == null ? 'It' : 'The latest commit'} is ${quoteSubject(last)}, `
+    return `${b.commits.length === 1 && b.lastTouched == null && b.identity !== false ? 'It' : 'The latest commit'} is ${quoteSubject(last)}, `
       + `by ${peopleOf([last])}${day.startsWith('on ') ? '' : ','} ${day}.`;
   }
   const [last] = work;
   const area = mostlyIn(work.map((c) => c.area));
-  // The day is told when it is another one than in the first sentence.
-  const day = b.lastTouched != null && daysBetween(last.date, b.lastTouched) > 0 ? ` ${dayOf(last.date, now)}` : '';
+  // The day is told when it is another one than in the first sentence. "From", because after a rebase it
+  // is the day it was written, not the day it was committed.
+  const day = b.lastTouched != null && daysBetween(last.date, b.lastTouched) > 0 ? ` from ${dayOf(last.date, now).replace(/^on /, '')}` : '';
   const newer = b.commits.slice(0, b.commits.indexOf(last)).filter((c) => !c.mine);
   const after = !newer.length ? ''
     : newer.length === 1 ? `; a newer one is by ${peopleOf(newer)}`
@@ -258,34 +265,50 @@ function changesSentence(b) {
   const files = changes.files.filter((f) => f.status !== 'U');
   const fresh = files.length >= open ? files.filter((f) => f.status === '?' || f.status === 'A').length : changes.untracked;
   const staged = Math.min(changes.staged, open);
+  const partly = files.filter((f) => f.partly).length;
   const other = changes.conflicted ? 'other ' : '';
   if (open === 1 && files.length) {
     const [file] = files;
     const kind = { '?': 'the new file', A: 'the new file', D: 'the removal of', R: 'the renamed file' }[file.status] || 'the change to';
-    return sentence(`${kind} ${pathName(file.path)} is ${staged ? 'staged but ' : ''}not committed yet`);
+    // A removal after staging an edit: what is staged is not the removal.
+    const how = !staged || (file.partly && file.status === 'D') ? '' : file.partly ? 'only partly staged, and ' : 'staged but ';
+    return sentence(`${kind} ${pathName(file.path)} is ${how}not committed yet`);
   }
   const some = [
-    staged && staged < open ? `${number(staged)} of them staged` : '',
+    staged && staged < open
+      ? `${number(staged)} of them ${partly === staged ? 'partly ' : ''}staged${partly && partly < staged ? ` (${number(partly)} only partly)` : ''}`
+      : partly && partly < open ? `${number(partly)} only partly` : '',
     fresh && fresh < open ? `${number(fresh)} ${staged && staged < open ? '' : 'of them '}new` : '',
   ].filter(Boolean);
   const last = lastEdited(b);
   const subject = `${number(open)} ${other}${fresh === open ? 'new ' : ''}${open === 1 ? 'file' : 'files'}`;
-  return sentence(`${subject} ${open === 1 ? 'is' : 'are'} ${staged === open ? 'staged but ' : ''}not committed yet`
+  return sentence(`${subject} ${open === 1 ? 'is' : 'are'} ${staged !== open ? '' : partly === open ? 'partly staged and ' : 'staged but '}not committed yet`
     + `${some.length ? `, ${list(some)}` : ''}${last ? `; you last edited ${pathName(last.path)}` : ''}`);
+}
+
+// How the branch stands to the one it tracks. Without commits there is nothing to compare.
+function upstreamParts(b) {
+  if (!b.commits.length || !b.upstream) return [];
+  const name = trim(oneLine(b.upstream), 60);
+  if (b.upstreamState === 'gone') return [`there is no ${name} to push to, as of your last fetch`];
+  const { ahead, behind } = b;
+  const own = b.upstreamState === 'remote' && b.upstream.endsWith(`/${b.branch}`);
+  if (ahead && behind) return [`the branch is ${plural(ahead, 'commit')} ahead of ${name} and ${number(behind)} behind`];
+  // "Not pushed" would be wrong for a branch that follows another: it can be on the remote as itself.
+  if (ahead) return [own ? `${plural(ahead, 'commit')} ${ahead === 1 ? 'is' : 'are'} not pushed yet` : `the branch is ${plural(ahead, 'commit')} ahead of ${name}`];
+  if (behind) return [own ? `${plural(behind, 'commit')} ${behind === 1 ? 'is' : 'are'} waiting to be pulled` : `the branch is ${plural(behind, 'commit')} behind ${name}`];
+  return [];
 }
 
 // What git itself is holding on to: commits to push or to pull, and stashes.
 function syncSentence(b) {
   const clean = b.changes.total === 0 && !b.operation && !unread(b, 'Open changes');
-  const parts = [];
-  if (b.ahead && b.behind) {
-    parts.push(`the branch is ${plural(b.ahead, 'commit')} ahead of ${trim(oneLine(b.upstream), 60)} and ${number(b.behind)} behind`);
-  } else if (b.ahead) parts.push(`${plural(b.ahead, 'commit')} ${b.ahead === 1 ? 'is' : 'are'} not pushed yet`);
-  else if (b.behind) parts.push(`${plural(b.behind, 'commit')} ${b.behind === 1 ? 'is' : 'are'} waiting to be pulled`);
+  const parts = upstreamParts(b);
   if (b.stashes) parts.push(`${plural(b.stashes, 'stash', 'stashes')} ${b.stashes === 1 ? 'is' : 'are'} waiting`);
   if (!clean) return sentence(list(parts));
   if (!b.commits.length) return b.lastTouched == null && !unread(b, 'Commits') ? 'There is nothing to commit either.' : '';
-  const done = `everything is committed${b.upstream && !b.ahead ? ' and pushed' : ''}`;
+  // Only a branch on a remote can have your commits, and only when git could count against it.
+  const done = `everything is committed${b.upstreamState === 'remote' && b.ahead === 0 ? ' and pushed' : ''}`;
   if (parts.length) return sentence(`${done}, but ${list(parts)}`);
   return b.todos.total || unread(b, 'TODOs') ? sentence(done) : `Nothing is left open: ${done}.`;
 }

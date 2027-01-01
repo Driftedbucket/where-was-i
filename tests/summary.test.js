@@ -9,6 +9,7 @@ const TUESDAY = at(12, 17, 20);
 
 const mine = (subject, props) => ({ hash: 'h', short: 'h', subject, author: 'Me', mine: true, date: TUESDAY, files: 2, added: 1, removed: 1, area: null, ...props });
 const theirs = (subject, author = 'Ana', props) => mine(subject, { author, mine: false, ...props });
+const NO_UPSTREAM = { upstream: null, upstreamState: null, ahead: null, behind: null };
 const file = (path, props) => ({ id: 'c', path, status: 'M', staged: false, added: 1, removed: 1, modified: TUESDAY, ...props });
 const todo = (props) => ({ id: 't', tag: 'TODO', text: 'apply the voucher before tax', file: 'src/cart.js', line: 88, changed: true, ...props });
 
@@ -23,7 +24,7 @@ function changes(files, counts) {
 function say({ files = [], counts, todos = [], total = todos.length, capped = false, ...props } = {}, now = NOW) {
   const briefing = {
     id: 'x', root: '/code/shop', name: 'shop', remote: null, branch: 'main', detached: false, upstream: 'origin/main',
-    ahead: 0, behind: 0, stashes: 0, operation: null, commits: [mine('Add the cart')], lastTouched: TUESDAY,
+    upstreamState: 'remote', ahead: 0, behind: 0, identity: true, stashes: 0, operation: null, commits: [mine('Add the cart')], lastTouched: TUESDAY,
     changes: changes(files, counts), todos: { total, capped, items: todos }, warnings: [], ...props,
   };
   const text = summarise(briefing, { now });
@@ -53,7 +54,7 @@ test('nothing open at all', () => {
   assert.equal(say(), 'You were last here on Tuesday evening, on main. Your last commit was “Add the cart”. '
     + 'Nothing is left open: everything is committed and pushed.');
   // Without an upstream there is no telling what is pushed.
-  assert.match(say({ upstream: null }), /everything is committed\.$/);
+  assert.match(say(NO_UPSTREAM), /everything is committed\.$/);
 });
 
 test('when you were last here', () => {
@@ -83,9 +84,9 @@ test('when you were last here', () => {
 });
 
 test('a project without commits', () => {
-  assert.equal(say({ commits: [], lastTouched: null, upstream: null }),
+  assert.equal(say({ commits: [], lastTouched: null, ...NO_UPSTREAM }),
     'shop is on main and has no commits yet. There is nothing to commit either.');
-  assert.equal(say({ commits: [], upstream: null, files: [file('a.js', { status: '?' }), file('b.js', { status: '?' })] }),
+  assert.equal(say({ commits: [], ...NO_UPSTREAM, files: [file('a.js', { status: '?' }), file('b.js', { status: '?' })] }),
     'You were last here on Tuesday evening, on main. There are no commits yet. Two new files are not committed yet; you last edited a.js.');
 });
 
@@ -129,7 +130,7 @@ test('only the latest run of work is summed up', () => {
   assert.match(say({ commits: [mine('new'), old, old] }), /Your last commit was “New”\./);
   assert.match(say({ commits: Array(9).fill(mine('a', { area: 'src' })) }), /Your last five commits/);
   // The commit is older than the last edit, so it gets a day of its own.
-  assert.match(say({ commits: [old], files: [file('a.js')] }), /Your last commit, on 1 November, was “Old”\./);
+  assert.match(say({ commits: [old], files: [file('a.js')] }), /Your last commit, from 1 November, was “Old”\./);
 });
 
 test('merges are left out, unless they are all there is', () => {
@@ -175,9 +176,11 @@ test('something left half done', () => {
   const many = say({ operation: 'cherry-pick', files: [1, 2, 3].map((n) => file(`${n}.js`, { status: 'U' })) });
   assert.match(many, /A cherry-pick is half done, with three files still in conflict\./);
   assert.doesNotMatch(many, /committed/);
-  const rebase = say({ operation: 'rebase', branch: null, detached: true, upstream: null });
+  const rebase = say({ operation: 'rebase', branch: null, detached: true, ...NO_UPSTREAM });
   assert.match(rebase, /^You were last here on Tuesday evening\. A rebase is half done, with no conflicts left to solve\./);
   assert.doesNotMatch(rebase, /branch checked out|Nothing is left/);
+  const am = say({ operation: 'am' });
+  assert.match(am, /A series of patches \(git am\) is half applied\. Your last/);
   assert.match(say({ operation: 'bisect', branch: null, detached: true }), /A bisect is still going on\./);
 });
 
@@ -191,7 +194,37 @@ test('conflicts without a merge, as after a stash', () => {
 });
 
 test('a detached HEAD', () => {
-  assert.match(say({ branch: null, detached: true, upstream: null }), /^You were last here on Tuesday evening, with no branch checked out\./);
+  assert.match(say({ branch: null, detached: true, ...NO_UPSTREAM }), /^You were last here on Tuesday evening, with no branch checked out\./);
+});
+
+test('only what is on a remote is called pushed', () => {
+  const gone = { upstreamState: 'gone', ahead: null, behind: null };
+  assert.match(say(gone), /Everything is committed, but there is no origin\/main to push to, as of your last fetch\.$/);
+  assert.match(say({ ...gone, files: [file('a.js')] }), /There is no origin\/main to push to, as of your last fetch\.$/);
+  const local = { branch: 'feat', upstream: 'main', upstreamState: 'local' };
+  assert.match(say(local), /everything is committed\.$/);
+  assert.match(say({ ...local, ahead: 1 }), /but the branch is one commit ahead of main\.$/);
+  const other = { branch: 'feat' };
+  assert.match(say({ ...other, ahead: 2 }), /but the branch is two commits ahead of origin\/main\.$/);
+  assert.match(say({ ...other, behind: 1 }), /and pushed, but the branch is one commit behind origin\/main\.$/);
+});
+
+test('without an address nobody is told whose the commits are', () => {
+  const nobody = { identity: false, commits: [theirs('feat: a shop'), theirs('x')] };
+  assert.equal(say({ ...nobody, lastTouched: null }), 'You are on main. Git has no email address for you here, so there is no telling '
+    + 'which commits are yours. The latest commit is “A shop”, by Ana on Tuesday. Nothing is left open: everything is committed and pushed.');
+  assert.doesNotMatch(say({ ...nobody, files: [file('a.js')] }), /your name|Your last/);
+});
+
+test('files that are only partly staged', () => {
+  const half = { staged: true, partly: true };
+  const open = (...files) => say({ files });
+  assert.match(open(file('a.js', half)), /The change to a\.js is only partly staged, and not committed yet\./);
+  assert.match(open(file('a.js', { ...half, status: 'D', modified: null })), /The removal of a\.js is not committed yet\./);
+  assert.match(open(file('a.js', half), file('b.js')), /Two files are not committed yet, one of them partly staged; you/);
+  assert.match(open(file('a.js', half), file('b.js', { staged: true }), file('c.js')), /not committed yet, two of them staged \(one only partly\); you/);
+  assert.match(open(file('a.js', half), file('b.js', half)), /Two files are partly staged and not committed yet; you/);
+  assert.match(open(file('a.js', half), file('b.js', { staged: true })), /Two files are staged but not committed yet, one only partly; you/);
 });
 
 test('commits to push and to pull, and stashes', () => {
@@ -215,7 +248,7 @@ test('what to pick up next', () => {
 });
 
 test('a part that could not be read is not called empty', () => {
-  const blind = say({ commits: [], branch: null, upstream: null, warnings: ['Commits could not be read: x', 'Open changes could not be read: x'], todos: [todo({ changed: false })] });
+  const blind = say({ commits: [], branch: null, ...NO_UPSTREAM, warnings: ['Commits could not be read: x', 'Open changes could not be read: x'], todos: [todo({ changed: false })] });
   assert.doesNotMatch(blind, /no commits|committed|nothing|Nothing/);
   assert.match(say({ warnings: ['TODOs could not be read: x'] }), /Everything is committed and pushed\.$/);
 });

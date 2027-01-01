@@ -9,6 +9,10 @@
 - **Read only, without exception.** Even `git status` refreshes the index and takes a lock by default, which would fight your editor or a commit you are making. That is switched off.
 - **Never fetch.** It would need the network and your credentials. Ahead and behind are as fresh as your last fetch.
 - **A repo's own programs are switched off.** People open projects they did not write. A repo's config can name commands for git to run on an ordinary `status` or `diff`, so opening one could otherwise run its code.
+- **Your own filters are switched off too.** git-lfs is set up in your config, but takes commands from the repo's, and it writes to `.git`. So no filter runs, whoever set it up.
+- **A repo that points at a network share is refused.** On Windows just looking there sends your sign-in. The places git follows are read as text first. [SECURITY.md](SECURITY.md) says what that leaves open.
+- **"Pushed" needs proof.** An upstream can be deleted, never pushed to, or another local branch. Only a branch on a remote that git could count against is called pushed.
+- **You were last here when you committed, not when you wrote it.** A rebase or an amend keeps the old author date, so the commit date counts. When somebody else put your commit in place, it is the author date.
 - **Files are shown, never run.** A changed file can be a `.bat`, and the system's default program for that runs it. So a file goes to the editor, or is shown in its folder.
 - **The window names things by id.** The main process looks the id up in its own state, so the window cannot open any path it likes. A folder dropped on the window is the one exception, and its path comes from Electron and not from the page.
 - **A repo in the home folder does not count by accident.** Some people keep their dotfiles in one. Without this rule, every plain folder below it would open as that repo.
@@ -25,7 +29,8 @@
 - **Only the current branch.** Work on another branch, or in another worktree, is not mentioned.
 - **The lists have an end.** At most 20 commits, 200 changed files and 200 TODOs are listed. The search for TODOs has a cap of its own; past it, the total means "at least".
 - **Finding comments is a good guess.** The app does not parse every language, so a `TODO` in a string can be listed and one in an unusual kind of comment missed.
-- **A file under a repo's own filter may show as changed.** With that filter switched off, git compares the raw file and can see a difference the filter would have hidden.
+- **A file under a filter may show as changed.** With filters switched off, git compares the raw file. A git-lfs file whose date changed since the checkout shows as modified even when its content is the same.
+- **A split index can get a new date.** In a repo that uses `core.splitIndex`, git sets the date of `.git/sharedindex.*` when it reads it. Its content stays the same.
 - **When you edited something comes from the file's date.** A checkout, a sync or a tool that rewrites files makes them look recently edited.
 - **Commits with another email address are not counted as yours**, even when you made them.
 - **Cloud-only files can be downloaded.** Reading a file that OneDrive or iCloud keeps online fetches it.
