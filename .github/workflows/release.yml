@@ -1,0 +1,85 @@
+name: Release
+# Pushing a tag like v1.2.3 builds the installers and publishes them as a GitHub release.
+# Nothing else publishes: running it by hand only builds the installers, as a check.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs first, so that a wrong tag fails in seconds and not after three builds.
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: The tag, package.json and the changelog must agree
+        if: github.event_name == 'push'
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          test "$(node -p "require('./package.json').version")" = "$version" \
+            || { echo "::error::package.json is not at $version"; exit 1; }
+          awk -v v="$version" '$1 == "##" && $2 == v && $3 ~ /^\([0-9]+-[0-9]+-[0-9]+\)$/ {found = 1} END {exit !found}' CHANGELOG.md \
+            || { echo "::error::CHANGELOG.md has no dated entry for $version"; exit 1; }
+
+  build:
+    needs: check
+    strategy:
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Configure git for the test repositories
+        run: |
+          git config --global user.name "where-was-i CI"
+          git config --global user.email "ci@where-was-i.invalid"
+          git config --global init.defaultBranch main
+      - run: npm test
+      - run: npm run dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installers-${{ matrix.os }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.AppImage
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          path: installers
+          merge-multiple: true
+      - name: Publish with this version's changelog entry
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="$version" '$1 == "##" {on = $2 == v; next} on' CHANGELOG.md > notes.md
+          test -s notes.md
+          (cd installers && sha256sum * > SHA256SUMS.txt)
+          gh release create "$GITHUB_REF_NAME" installers/* --title "where-was-i $version" --notes-file notes.md --verify-tag

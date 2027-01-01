@@ -1,0 +1,22 @@
+name: Feature request
+description: Something that would help you pick a project back up.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to know or do
+      description: The situation, not the solution. For example "I come back after a week and cannot tell which branch I was testing".
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+  - type: textarea
+    id: source
+    attributes:
+      label: Where the answer is
+      description: |
+        where-was-i only reads what is on your computer, and never the network.
+        If you know which file or git command has the answer, name it here.
